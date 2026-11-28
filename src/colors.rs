@@ -20,6 +20,10 @@ pub struct Palette {
     audio: String,
     archive: String,
     file: String,
+    /// `mi`: a link whose target is missing; falls back to `orphan`
+    missing: Option<String>,
+    /// `ln=target`: a link is colored like what it points to
+    link_as_target: bool,
     /// (suffix such as ".png", code), first match wins
     ext: Vec<(Vec<u8>, String)>,
 }
@@ -42,6 +46,8 @@ impl Palette {
             audio: c("38;5;208"),
             archive: c("34"),
             file: String::new(),
+            missing: None,
+            link_as_target: false,
             ext: Vec::new(),
         }
     }
@@ -64,6 +70,8 @@ impl Palette {
             audio: String::new(),
             archive: String::new(),
             file: String::new(),
+            missing: None,
+            link_as_target: false,
             ext: Vec::new(),
         };
         for item in spec.split(':') {
@@ -74,7 +82,9 @@ impl Palette {
             match key {
                 "di" => p.dir = val,
                 "ex" => p.exec = val,
+                "ln" if val == "target" => p.link_as_target = true,
                 "ln" => p.link = val,
+                "mi" => p.missing = Some(val),
                 "or" => p.orphan = val,
                 "pi" => p.fifo = val,
                 "so" => p.sock = val,
@@ -96,11 +106,66 @@ impl Palette {
         p
     }
 
-    /// Builds the palette from the environment (LS_COLORS)
+    /// Palette from a BSD `LSCOLORS` string: eleven foreground/background
+    /// letter pairs (`a`-`h` for the eight colors, uppercase for bold, `x` for
+    /// the default). Eka has no setuid, setgid or sticky classes, so only the
+    /// first seven pairs are used; a broken link looks like a link and
+    /// everything else is plain. Returns `None` when the string is invalid.
+    pub fn from_lscolors(spec: &str) -> Option<Self> {
+        let bytes = spec.as_bytes();
+        if bytes.len() != 22 {
+            return None;
+        }
+        let mut codes = Vec::with_capacity(11);
+        for pair in bytes.chunks(2) {
+            let fg = lscolors_letter(pair[0], 30)?;
+            let bg = lscolors_letter(pair[1], 40)?;
+            codes.push(match (fg, bg) {
+                (Some(fg), Some(bg)) => format!("{fg};{bg}"),
+                (Some(code), None) | (None, Some(code)) => code,
+                (None, None) => String::new(),
+            });
+        }
+        let mut p = Self::eka();
+        p.dir = codes[0].clone();
+        p.link = codes[1].clone();
+        p.orphan = codes[1].clone();
+        p.sock = codes[2].clone();
+        p.fifo = codes[3].clone();
+        p.exec = codes[4].clone();
+        p.blk = codes[5].clone();
+        p.chr = codes[6].clone();
+        for plain in [&mut p.image, &mut p.video, &mut p.audio, &mut p.archive] {
+            plain.clear();
+        }
+        Some(p)
+    }
+
+    /// Builds the palette from the environment: `LS_COLORS` first, then
+    /// the BSD `LSCOLORS`, then eka's own scheme
     pub fn from_env() -> Self {
-        match std::env::var("LS_COLORS") {
-            Ok(v) if !v.is_empty() => Self::from_ls_colors(&v),
-            _ => Self::eka(),
+        if let Ok(v) = std::env::var("LS_COLORS")
+            && !v.is_empty()
+        {
+            return Self::from_ls_colors(&v);
+        }
+        std::env::var("LSCOLORS")
+            .ok()
+            .and_then(|v| Self::from_lscolors(&v))
+            .unwrap_or_else(Self::eka)
+    }
+
+    /// Whether `-l` colors a link like its target (`ln=target`)
+    pub fn colors_links_as_target(&self) -> bool {
+        self.link_as_target
+    }
+
+    /// SGR code for the target of a link: by the target's type when it
+    /// exists, else the `mi` color, else the orphan color
+    pub fn code_for_target(&self, target: Option<FileType>, name: &[u8]) -> &str {
+        match target {
+            Some(file_type) => self.code_for(file_type, name),
+            None => self.missing.as_deref().unwrap_or(&self.orphan),
         }
     }
 
@@ -138,15 +203,46 @@ impl Palette {
     }
 }
 
-/// Decides whether output is colored
+/// One `LSCOLORS` letter as an SGR code: `a`-`h` are the colors 0-7,
+/// uppercase adds bold (`1;`), `x` is the default. `base` is 30 or 40.
+/// The outer `None` is an invalid letter.
+fn lscolors_letter(letter: u8, base: u8) -> Option<Option<String>> {
+    if letter == b'x' {
+        return Some(None);
+    }
+    let color = match letter.to_ascii_lowercase() {
+        c @ b'a'..=b'h' => base + (c - b'a'),
+        _ => return None,
+    };
+    Some(Some(if letter.is_ascii_uppercase() {
+        format!("1;{color}")
+    } else {
+        color.to_string()
+    }))
+}
+
+/// Whether an environment variable is set to something other than `""` or `0`
+fn env_flag(name: &str) -> bool {
+    std::env::var_os(name).is_some_and(|v| !v.is_empty() && v != "0")
+}
+
+/// Decides whether output is colored. For `--color=auto` (the default),
+/// `NO_COLOR` wins, then `CLICOLOR_FORCE` (BSD) colors even a pipe, then
+/// a terminal that is not `dumb`.
 pub fn color_enabled(when: Option<ColorWhen>) -> bool {
     match when {
         Some(ColorWhen::Always) => true,
         Some(ColorWhen::Never) => false,
         Some(ColorWhen::Auto) | None => {
             let no_color = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
+            if no_color {
+                return false;
+            }
+            if env_flag("CLICOLOR_FORCE") {
+                return true;
+            }
             let dumb = std::env::var_os("TERM").is_some_and(|t| t == "dumb");
-            !no_color && !dumb && io::stdout().is_terminal()
+            !dumb && io::stdout().is_terminal()
         }
     }
 }
@@ -169,17 +265,43 @@ impl Painter {
         entry: &FileEntry,
         shown: &[u8],
     ) -> io::Result<()> {
+        let code = self.palette.as_ref().map_or("", |p| {
+            let name = entry.name.as_bytes();
+            let is_link = matches!(entry.file_type, FileType::Symlink | FileType::BrokenSymlink);
+            match entry.target_type {
+                // `ln=target`: the link takes the color of its target's type,
+                // matched on the link's own name as GNU does
+                Some(target) if is_link && p.colors_links_as_target() => p.code_for(target, name),
+                _ => p.code_for(entry.file_type, name),
+            }
+        });
+        paint(out, code, shown)
+    }
+
+    /// Writes the quoted target of a link in `-l`, colored by the type of
+    /// the target (or as a missing file when it does not exist)
+    pub fn write_target(
+        &self,
+        out: &mut impl Write,
+        entry: &FileEntry,
+        target: &[u8],
+        shown: &[u8],
+    ) -> io::Result<()> {
         let code = self
             .palette
             .as_ref()
-            .map_or("", |p| p.code_for(entry.file_type, entry.name.as_bytes()));
-        if code.is_empty() {
-            out.write_all(shown)
-        } else {
-            write!(out, "\x1b[{}m", code)?;
-            out.write_all(shown)?;
-            out.write_all(b"\x1b[0m")
-        }
+            .map_or("", |p| p.code_for_target(entry.target_type, target));
+        paint(out, code, shown)
+    }
+}
+
+fn paint(out: &mut impl Write, code: &str, shown: &[u8]) -> io::Result<()> {
+    if code.is_empty() {
+        out.write_all(shown)
+    } else {
+        write!(out, "\x1b[{}m", code)?;
+        out.write_all(shown)?;
+        out.write_all(b"\x1b[0m")
     }
 }
 
@@ -214,6 +336,41 @@ mod tests {
     }
 
     #[test]
+    fn test_ln_target_and_missing() {
+        let p = Palette::from_ls_colors("ln=target:or=31:mi=41:di=34:*.rs=33");
+        assert!(p.colors_links_as_target());
+        assert_eq!(p.code_for_target(Some(FileType::Directory), b"d"), "34");
+        assert_eq!(p.code_for_target(Some(FileType::Regular), b"a.rs"), "33");
+        assert_eq!(p.code_for_target(None, b"gone"), "41");
+        // without `mi` a missing target looks orphaned
+        let p = Palette::from_ls_colors("or=31");
+        assert!(!p.colors_links_as_target());
+        assert_eq!(p.code_for_target(None, b"gone"), "31");
+    }
+
+    #[test]
+    fn test_lscolors_parsing() {
+        // directory bold blue, symlink magenta on green, socket default
+        let p = Palette::from_lscolors("EhfcxxdxCxDxDxxxxxxxxx").unwrap();
+        assert_eq!(p.code_for(FileType::Directory, b"d"), "1;34;47");
+        assert_eq!(p.code_for(FileType::Symlink, b"l"), "35;42");
+        assert_eq!(p.code_for(FileType::BrokenSymlink, b"l"), "35;42");
+        assert_eq!(p.code_for(FileType::Socket, b"s"), "");
+        assert_eq!(p.code_for(FileType::Fifo, b"p"), "33");
+        assert_eq!(p.code_for(FileType::Executable, b"x"), "1;32");
+        assert_eq!(p.code_for(FileType::Image, b"a.png"), "");
+    }
+
+    #[test]
+    fn test_lscolors_rejects_bad_strings() {
+        assert!(Palette::from_lscolors("").is_none());
+        assert!(Palette::from_lscolors("exfxcxdxbxegedabagacad!").is_none());
+        // right length but `z` is not a color
+        assert!(Palette::from_lscolors("zxfxcxdxbxegedabagacad").is_none());
+        assert!(Palette::from_lscolors("exfxcxdxbxegedabagacad").is_some());
+    }
+
+    #[test]
     fn test_color_when_explicit() {
         assert!(color_enabled(Some(ColorWhen::Always)));
         assert!(!color_enabled(Some(ColorWhen::Never)));
@@ -238,6 +395,7 @@ mod tests {
             gid: 0,
             blocks: 0,
             links_to_dir: false,
+            target_type: None,
         }
     }
 

@@ -12,7 +12,7 @@ Eka is a drop-in replacement for the GNU/POSIX `ls` command, written in Rust. It
 - **Correct long format**: no header row, columns sized to fit, `total` in 1 KiB blocks, `Mon DD HH:MM` for recent files and `Mon DD  YYYY` for older ones
 - **Faithful file model**: symlinks are not followed unless asked (`-L`, `-H`), broken links are listed, and fifo, socket and device files show the right type and setuid/setgid/sticky bits
 - **Safe output**: on a terminal, names are quoted so that control characters, escape sequences and bidirectional overrides cannot alter what you see; names that are not valid UTF-8 are preserved (see [Safe output](#safe-output))
-- **Color**: automatic on terminals, honors `NO_COLOR` and `LS_COLORS`
+- **Color**: automatic on terminals, honors `NO_COLOR`, `CLICOLOR_FORCE`, `LS_COLORS` and `LSCOLORS`
 - **Buffered output**: one locked, buffered write path; a closed pipe (`eka | head`) exits quietly
 - **Unix only**: macOS and Linux
 
@@ -190,9 +190,9 @@ File names are arbitrary bytes, and a name such as `evil\x1b[2J` or `report\u202
 
 ## Color
 
-Colors are used only when standard output is a terminal, unless `--color` says otherwise. With `--color=auto`, `NO_COLOR` (set and not empty) and `TERM=dumb` turn color off; `--color=always` ignores them.
+Colors are used only when standard output is a terminal, unless `--color` says otherwise. With `--color=auto`, `NO_COLOR` (set and not empty) and `TERM=dumb` turn color off, and `CLICOLOR_FORCE` (set, not empty and not `0`) turns it on even when the output is a pipe; `NO_COLOR` wins over `CLICOLOR_FORCE`. `--color=always` ignores all of them, and `--color=never` beats them. `CLICOLOR` is accepted and has no effect: eka already colors terminals by default.
 
-If `LS_COLORS` is set, Eka uses it (keys `di ln ex or pi so bd cd fi` and `*.ext` patterns) on top of the GNU defaults. Otherwise it uses its own scheme:
+If `LS_COLORS` is set, Eka uses it (keys `di ln ex or mi pi so bd cd fi` and `*.ext` patterns) on top of the GNU defaults. With `ln=target` a link takes the color of what it points to, and `mi` colors a missing link target. In `-l`, the target of a link is colored by its own type. Otherwise, if the macOS/BSD `LSCOLORS` is set (eleven foreground/background letter pairs such as `ExGxFxDxCxDxDxxxxxxxxx`), Eka reads its directory, link, socket, pipe, executable, block and character classes; a broken link uses the link color and an invalid string is ignored. With neither variable it uses its own scheme, which is intentionally different from the GNU defaults:
 
 | File Type | Color |
 |-----------|-------|

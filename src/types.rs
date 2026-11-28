@@ -122,6 +122,8 @@ pub struct FileEntry {
     /// A symlink whose target is a directory (grouped with directories by
     /// --group-directories-first, as GNU ls does)
     pub links_to_dir: bool,
+    /// For a link: the type of what it points to, `None` when broken
+    pub target_type: Option<FileType>,
 }
 
 /// Splits a device number into (major, minor)
@@ -181,11 +183,16 @@ impl FileEntry {
         let mut file_type = FileType::classify(bytes, &metadata);
         let mut symlink_target = None;
         let mut links_to_dir = false;
+        let mut target_type = None;
         if is_symlink {
             symlink_target = fs::read_link(&path).ok().map(|p| p.into_os_string());
             match fs::metadata(&path) {
                 Err(_) => file_type = FileType::BrokenSymlink,
-                Ok(target) => links_to_dir = target.is_dir(),
+                Ok(target) => {
+                    links_to_dir = target.is_dir();
+                    let target_name = symlink_target.as_deref().map_or(bytes, |t| t.as_bytes());
+                    target_type = Some(FileType::classify(target_name, &target));
+                }
             }
         }
 
@@ -206,6 +213,7 @@ impl FileEntry {
             gid: metadata.gid(),
             blocks: metadata.blocks(),
             links_to_dir,
+            target_type,
             path,
         })
     }
@@ -249,6 +257,7 @@ impl FileEntry {
             gid: 0,
             blocks: 0,
             links_to_dir: false,
+            target_type: None,
             // Only directories are visited again, so only they keep a path
             path: if file_type == FileType::Directory {
                 entry.path()

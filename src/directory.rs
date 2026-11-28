@@ -354,6 +354,7 @@ mod tests {
             gid: 0,
             blocks: 0,
             links_to_dir: false,
+            target_type: None,
         }
     }
 

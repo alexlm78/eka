@@ -529,6 +529,27 @@ fn birth_time_matches_ls() {
 }
 
 #[test]
+fn gnu_link_target_colors_match() {
+    need_gnu!();
+    let f = standard_tree();
+    // `mi` and `ln=target` change how the name and the target are painted
+    for ls_colors in [
+        "di=34:ln=36:or=31:ex=32:*.rs=33",
+        "di=34:ln=36:or=31:mi=41:*.rs=33",
+        "di=34:ln=target:or=31:*.rs=33",
+        "di=34:ln=target:or=31:mi=41:*.rs=33",
+    ] {
+        let env = [("LS_COLORS", ls_colors)];
+        let args = ["-l", "--color=always", "link-ok", "link-dir", "link-broken"];
+        let (mine, theirs) = (eka_env(&f, &args, &env), sys_ls_env(&f, &args, &env));
+        // GNU resets the color (`ESC[0m`) before the first colored name of a
+        // listing; the reset changes nothing on screen and eka omits it
+        let strip = |out: &std::process::Output| text(&out.stdout).replace("\x1b[0m\x1b[", "\x1b[");
+        assert_eq!(strip(&mine), strip(&theirs), "LS_COLORS={ls_colors}");
+    }
+}
+
+#[test]
 fn gnu_format_and_indicator_options_match() {
     need_ls!();
     if !system_ls_is_gnu() {

@@ -253,7 +253,9 @@ impl<'a> Formatter<'a> {
             self.write_name(out, entry)?;
             if let Some(target) = &entry.symlink_target {
                 out.write_all(b" -> ")?;
-                out.write_all(&self.quoter.quote(target.as_bytes()))?;
+                let raw = target.as_bytes();
+                self.painter
+                    .write_target(out, entry, raw, &self.quoter.quote(raw))?;
             } else {
                 self.write_indicator(out, entry)?;
             }
@@ -544,6 +546,7 @@ mod tests {
             gid: NO_USER,
             blocks: 8,
             links_to_dir: false,
+            target_type: None,
         }
     }
 

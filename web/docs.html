@@ -193,7 +193,7 @@
 <section id="color">
   <h2>Color</h2>
   <p>Colors are used only when standard output is a terminal, unless <code>--color</code> says otherwise. With <code>--color=auto</code>, a non-empty <code>NO_COLOR</code> and <code>TERM=dumb</code> turn color off; <code>--color=always</code> ignores them.</p>
-  <p>If <code>LS_COLORS</code> is set, eka uses it (keys <code>di ln ex or pi so bd cd fi</code> and <code>*.ext</code> patterns) on top of the GNU defaults. Otherwise it uses its own palette:</p>
+  <p>If <code>LS_COLORS</code> is set, eka uses it (keys <code>di ln ex or mi pi so bd cd fi</code> and <code>*.ext</code> patterns) on top of the GNU defaults. With <code>ln=target</code> a link takes the color of what it points to, and <code>mi</code> colors a missing link target. In <code>-l</code>, the target of a link is colored by its own type. Otherwise, if the macOS/BSD <code>LSCOLORS</code> is set (eleven foreground/background letter pairs such as <code>ExGxFxDxCxDxDxxxxxxxxx</code>), eka reads its directory, link, socket, pipe, executable, block and character classes. With neither it uses its own palette, which differs from the GNU defaults on purpose:</p>
   <div class="tbl"><table>
     <thead><tr><th>File type</th><th>Color</th></tr></thead>
     <tbody>
@@ -218,6 +218,9 @@
     <tbody>
     <tr><td><code>LC_ALL</code>, <code>LC_COLLATE</code>, <code>LANG</code></td><td>Sort order (checked in that order). <code>C</code> sorts bytewise</td></tr>
     <tr><td><code>LS_COLORS</code></td><td>Colors by file type and extension</td></tr>
+    <tr><td><code>LSCOLORS</code></td><td>BSD/macOS colors, used when <code>LS_COLORS</code> is not set</td></tr>
+    <tr><td><code>CLICOLOR_FORCE</code></td><td>When set, not empty and not <code>0</code>, colors even a pipe with <code>--color=auto</code></td></tr>
+    <tr><td><code>CLICOLOR</code></td><td>Accepted, no effect</td></tr>
     <tr><td><code>NO_COLOR</code></td><td>When set and not empty, disables color with <code>--color=auto</code></td></tr>
     <tr><td><code>TERM</code></td><td><code>dumb</code> disables color with <code>--color=auto</code></td></tr>
     <tr><td><code>QUOTING_STYLE</code></td><td>Default quoting style, same values as <code>--quoting-style</code></td></tr>

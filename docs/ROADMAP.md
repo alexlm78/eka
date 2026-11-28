@@ -59,9 +59,9 @@ CI must be green on Linux and macOS before anything new lands.
 
 In order of value:
 
-1. `LSCOLORS`, `CLICOLOR` and `CLICOLOR_FORCE` (macOS), and the color of a
-   symbolic link's target in `-l`. Decide whether the palette without
-   `LS_COLORS` follows the GNU defaults.
+1. ~~`LSCOLORS`, `CLICOLOR` and `CLICOLOR_FORCE` (macOS), and the color of a
+   symbolic link's target in `-l`.~~ Done in 0.5.13. Without `LS_COLORS` and
+   `LSCOLORS`, eka keeps its own palette on purpose.
 2. Quoting: double quotes for names with an apostrophe in the shell styles,
    and the `locale` and `clocale` styles.
 3. Small options: `--author`, `--sort=width`, `--zero`, `--hyperlink`.

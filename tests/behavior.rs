@@ -1245,3 +1245,61 @@ fn posix_acl_adds_a_plus_after_the_mode() {
         "{lines:?}"
     );
 }
+
+#[test]
+fn clicolor_force_colors_a_pipe_and_no_color_wins() {
+    let f = standard_tree();
+    let plain = ok(&eka_env(&f, &["-1", "sub"], &[]));
+    assert!(!plain.contains('\x1b'), "{plain:?}");
+    let forced = ok(&eka_env(
+        &f,
+        &["-1", "-d", "sub"],
+        &[("CLICOLOR_FORCE", "1")],
+    ));
+    assert!(forced.contains("\x1b["), "{forced:?}");
+    // an empty value or 0 does not force
+    for off in ["", "0"] {
+        let out = ok(&eka_env(
+            &f,
+            &["-1", "-d", "sub"],
+            &[("CLICOLOR_FORCE", off)],
+        ));
+        assert!(!out.contains('\x1b'), "{off:?}: {out:?}");
+    }
+    let never = ok(&eka_env(
+        &f,
+        &["-1", "-d", "--color=never", "sub"],
+        &[("CLICOLOR_FORCE", "1")],
+    ));
+    assert!(!never.contains('\x1b'), "{never:?}");
+    let no_color = ok(&eka_env(
+        &f,
+        &["-1", "-d", "sub"],
+        &[("CLICOLOR_FORCE", "1"), ("NO_COLOR", "1")],
+    ));
+    assert!(!no_color.contains('\x1b'), "{no_color:?}");
+}
+
+#[test]
+fn lscolors_paints_when_ls_colors_is_unset() {
+    let f = standard_tree();
+    // directory: bold blue on default, as BSD `ls -G` reads "Ex"
+    let env = [
+        ("CLICOLOR_FORCE", "1"),
+        ("LSCOLORS", "ExGxFxDxCxDxDxxxxxxxxx"),
+    ];
+    let out = ok(&eka_env(&f, &["-1", "-d", "sub"], &env));
+    assert_eq!(out, "\x1b[1;34msub\x1b[0m\n");
+    // LS_COLORS has priority
+    let env = [
+        ("CLICOLOR_FORCE", "1"),
+        ("LSCOLORS", "ExGxFxDxCxDxDxxxxxxxxx"),
+        ("LS_COLORS", "di=35"),
+    ];
+    let out = ok(&eka_env(&f, &["-1", "-d", "sub"], &env));
+    assert_eq!(out, "\x1b[35msub\x1b[0m\n");
+    // an invalid LSCOLORS falls back to eka's own scheme
+    let env = [("CLICOLOR_FORCE", "1"), ("LSCOLORS", "nonsense")];
+    let out = ok(&eka_env(&f, &["-1", "-d", "sub"], &env));
+    assert_eq!(out, "\x1b[36msub\x1b[0m\n");
+}

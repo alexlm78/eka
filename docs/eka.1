@@ -206,6 +206,15 @@ Default for \fB\-\-time\-style\fR. Invalid values are ignored.
 \fBCOLUMNS\fR
 Line width for the column layouts when \fB\-w\fR is not given.
 .TP
+\fBLSCOLORS\fR
+BSD/macOS colors (eleven foreground/background letter pairs), used when \fBLS_COLORS\fR is not set. An invalid value is ignored.
+.TP
+\fBCLICOLOR_FORCE\fR
+When set, not empty and not \fB0\fR, colors the output even when it is not a terminal, for \fB\-\-color=auto\fR. \fBNO_COLOR\fR wins.
+.TP
+\fBCLICOLOR\fR
+Accepted and ignored: eka already colors terminals by default.
+.TP
 \fBNO_COLOR\fR
 When set and not empty, disables color for \fB\-\-color=auto\fR. \fB\-\-color=always\fR ignores it.
 .TP

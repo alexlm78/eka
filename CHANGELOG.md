@@ -5,6 +5,30 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.13] - 2026-11-28
+
+### Added
+
+- `LSCOLORS` (macOS/BSD) is read when `LS_COLORS` is not set: the directory,
+  link, socket, pipe, executable, block and character classes. An invalid
+  value is ignored.
+- `CLICOLOR_FORCE` (set, not empty, not `0`) colors the output even when it is
+  not a terminal. `NO_COLOR` and `--color=never` win over it. `CLICOLOR` is
+  accepted and has no effect.
+- `LS_COLORS` keys `mi` (missing link target) and `ln=target` (a link takes
+  the color of its target).
+
+### Fixed
+
+- In `-l`, the target of a symbolic link is colored by its own type, as GNU
+  does, instead of being left plain. `ln=target` used to print a broken escape
+  sequence.
+
+### Documented
+
+- Without `LS_COLORS` and `LSCOLORS`, eka's own palette differs from the GNU
+  defaults on purpose.
+
 ## [0.5.11] - 2026-11-28
 
 ### Changed

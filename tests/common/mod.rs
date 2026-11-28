@@ -227,6 +227,18 @@ pub fn sys_ls(f: &Fixture, args: &[&str]) -> Output {
     output
 }
 
+/// Like `sys_ls` with extra environment variables
+pub fn sys_ls_env(f: &Fixture, args: &[&str], env: &[(&str, &str)]) -> Output {
+    let mut cmd = clean_command(&ls_path(), f.root());
+    cmd.args(args);
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let mut output = cmd.output().unwrap();
+    output.stdout = strip_attribute_marker(output.stdout);
+    output
+}
+
 pub fn has_system_ls() -> bool {
     Path::new(&ls_path()).exists()
 }
