@@ -5,6 +5,23 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.11] - 2026-11-28
+
+### Changed
+
+- The comparison tests treat only GNU coreutils as GNU. Ubuntu 26.04 ships
+  uutils as `/bin/ls`, which differs from GNU in column tabs, `--block-size`
+  and time ties; CI now compares against `/usr/bin/gnuls` there.
+
+### Added
+
+- A comparison test for `--time=birth` and `--time=creation` against GNU `ls`.
+
+### Documented
+
+- `-U` and `-f` print `.` and `..` first, where GNU prints them where
+  `readdir` returns them.
+
 ## [0.5.9] - 2026-10-26
 
 ### Added

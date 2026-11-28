@@ -38,23 +38,22 @@ Done and checked against GNU coreutils 9.x and the BSD `ls`:
 CI must be green on Linux and macOS before anything new lands.
 
 - [x] Format, lock file and version fixes.
-- [ ] Name order on Linux. glibc ignores punctuation at the first level, so
-      `.h` sorts as `h`; the current model follows macOS. Take the reference
-      from Ubuntu's `ls`, fit a glibc model, and fall back to ICU4X
-      (`icu_collator`) if it cannot reach 99% agreement on the random corpus.
-- [ ] `-U`/`-f` list `.` and `..` where `readdir` returns them; eka puts them
-      first. Not fixable with Rust's `read_dir`: drop them from the comparison
-      tests and document it.
-- [ ] Linux-only paths that CI has never run: POSIX ACL `+`, device numbers,
-      `--time=birth`.
+- [x] Name order on Linux: a glibc model reaches 99.3% agreement (6 of 900
+      lines, all about the position of a space), so ICU4X is not needed. The
+      difference is listed in the README.
+- [x] `-U`/`-f` list `.` and `..` where `readdir` returns them; eka puts them
+      first. Not fixable with Rust's `read_dir`: left out of the comparison
+      tests and documented.
+- [x] Linux-only paths: POSIX ACL `+`, device numbers and `--time=birth` have
+      tests that run in CI.
+- [x] CI compares against GNU `ls` on Ubuntu 26.04, where `/bin/ls` is uutils.
 - [x] Version check in CI (`scripts/check-version.sh`).
 
 ## Phase 1: release 0.5.5
 
 - [x] Release 0.5.5 on GitHub.
-- [ ] First release that publishes `eka-ls` to crates.io and the Homebrew tap
-      (`alexlm78/homebrew-tap`); check `brew install eka-ls` on macOS and
-      Linux, and `cargo install eka-ls`.
+- [x] 0.5.9 publishes `eka-ls` to crates.io and the Homebrew tap
+      (`alexlm78/homebrew-tap`).
 
 ## Phase 2: fidelity with GNU `ls`
 
@@ -88,7 +87,7 @@ In order of value:
 
 ## Phase 5: distribution and documentation
 
-- [ ] Publish on crates.io (check that the name is free).
+- [x] Publish on crates.io (as `eka-ls`).
 - [ ] Static musl build, `.deb` and `.rpm` packages, an AUR `PKGBUILD`.
 - [ ] Refresh `docs/eka-architecture.md` (modules `collate`, `attrs`, the
       option resolution in `cli`) and add a migration guide (`alias ls=eka`).

@@ -513,6 +513,22 @@ fn device_numbers_match_ls() {
 }
 
 #[test]
+fn birth_time_matches_ls() {
+    need_gnu!();
+    let f = standard_tree();
+    // The year hides the sub-second birth time, which differs per run
+    assert_same(
+        &f,
+        &[
+            &["-l", "--time=birth", "--time-style=+%Y"],
+            &["-l", "--time=creation", "--time-style=+%Y"],
+            &["-1t", "--time=birth"],
+            &["-1", "--sort=time", "--time=birth"],
+        ],
+    );
+}
+
+#[test]
 fn gnu_format_and_indicator_options_match() {
     need_ls!();
     if !system_ls_is_gnu() {

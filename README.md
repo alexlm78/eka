@@ -230,6 +230,7 @@ Eka is faster than the others on large flat listings and ties GNU ls on recursio
 - **Column fit:** eka lets the columns fill the width exactly (`total <= width`), as recent coreutils do. Older ones, such as Ubuntu's 9.4, need `total < width`, so at exact-fit widths they use one column fewer.
 - **Sort order:** in the `C` locale names compare bytewise, like GNU `ls`. In other locales eka approximates the GNU order: case and accents are ignored first, then accents and case (lowercase first) break ties. It matches GNU `ls` on Latin-script names, ASCII punctuation, digits and accented Latin-1 letters (checked against 300 random names). On Linux the order follows glibc (checked against 900 names with random symbols: 3 pairs that differ only in punctuation and accents or case sort differently). Other scripts and language-specific rules (such as Spanish `ch` or German `ß`) sort by code point.
 
+- **`-U` and `-f`:** GNU lists `.` and `..` at the position where `readdir` returns them. Rust's `read_dir` hides that position, so eka prints them first. The comparison tests leave `-Sf` out for this reason.
 - Not implemented yet: `--author`, `-D`, `-Z`.
 - Shell quoting always uses single quotes (`'it'\\''s'`), where GNU uses double quotes for a name with an apostrophe. The `locale` and `clocale` quoting styles are not implemented.
 - With `--quoting-style=shell`, a name whose only special character is a control character is quoted by eka and left bare by GNU.
