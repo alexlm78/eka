@@ -30,6 +30,8 @@ shell-always\t'Always quote with single quotes'
 shell-escape\t'Like `shell`, with ANSI-C escapes for unprintable characters'
 shell-escape-always\t'Like `shell-always`, with ANSI-C escapes for unprintable characters'
 c\t'C string literal in double quotes'
+locale\t'Like `c` with the quotes of the locale: `‘…’` in a UTF-8 locale, else `\'…\'`'
+clocale\t'Like `locale`, but `"…"` (as in `c`) when the locale has no quotes'
 escape\t'Backslash escapes without quotes'"
 complete -c eka -l sort -d 'Sort by WORD instead of name' -r -f -a "name\t'Sort by name (default)'
 none\t'Directory order, no sorting'

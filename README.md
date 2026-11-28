@@ -157,7 +157,7 @@ When several paths are given, files are listed first, then each directory under 
 | `-Q`, `--quote-name` | Enclose names in double quotes, with C escapes |
 | `-q`, `--hide-control-chars` | Print `?` instead of unprintable characters |
 | `--show-control-chars` | Print unprintable characters as they are (the default when output is not a terminal) |
-| `--quoting-style=WORD` | `literal`, `shell`, `shell-always`, `shell-escape`, `shell-escape-always`, `c` or `escape` |
+| `--quoting-style=WORD` | `literal`, `shell`, `shell-always`, `shell-escape`, `shell-escape-always`, `c`, `escape`, `locale` or `clocale` |
 | `--color[=WHEN]` | `always`, `auto` (default) or `never`; plain `--color` means `always` |
 | `--help` | Print help |
 | `--completions=SHELL` | Print the completion script for `bash`, `zsh`, `fish`, `elvish` or `powershell` and exit |
@@ -232,7 +232,7 @@ Eka is faster than the others on large flat listings and ties GNU ls on recursio
 
 - **`-U` and `-f`:** GNU lists `.` and `..` at the position where `readdir` returns them. Rust's `read_dir` hides that position, so eka prints them first. The comparison tests leave `-Sf` out for this reason.
 - Not implemented yet: `--author`, `-D`, `-Z`.
-- Shell quoting always uses single quotes (`'it'\\''s'`), where GNU uses double quotes for a name with an apostrophe. The `locale` and `clocale` quoting styles are not implemented.
+- **Quoting in the `C` locale:** in a locale whose character set is not UTF-8, GNU treats every non-ASCII character as unprintable and escapes it (`"caf\303\251"` with `-Q`). Eka always prints printable characters as they are.
 - With `--quoting-style=shell`, a name whose only special character is a control character is quoted by eka and left bare by GNU.
 - Bidirectional overrides (such as U+202E) are always treated as unprintable. GNU decides by locale, and in a UTF-8 locale it prints them as they are.
 - Column widths count code points, so wide (CJK) characters are not measured correctly.

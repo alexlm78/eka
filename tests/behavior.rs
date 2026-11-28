@@ -815,7 +815,7 @@ fn hide_control_chars_replaces_them_with_question_marks() {
 fn shell_escape_style() {
     assert_eq!(
         one(&evil_tree(), &["-1", "--quoting-style=shell-escape"]),
-        "'evil'$'\\033''[2J'\n'it'\\''s'\n'line'$'\\n''break'\n'rtl'$'\\342\\200\\256''txt'\n'tab'$'\\t''name'\n"
+        "'evil'$'\\033''[2J'\n\"it's\"\n'line'$'\\n''break'\n'rtl'$'\\342\\200\\256''txt'\n'tab'$'\\t''name'\n"
     );
 }
 

@@ -23,6 +23,11 @@ pub enum QuotingStyle {
     ShellEscapeAlways,
     /// C string literal in double quotes
     C,
+    /// Like `c` with the quotes of the locale: `‘…’` in a UTF-8 locale,
+    /// else `'…'`
+    Locale,
+    /// Like `locale`, but `"…"` (as in `c`) when the locale has no quotes
+    Clocale,
     /// Backslash escapes without quotes
     Escape,
 }
@@ -113,6 +118,8 @@ pub struct Quoter {
     style: QuotingStyle,
     /// Replace unprintable characters with `?` in the styles that print them
     hide_control: bool,
+    /// The locale's character set is UTF-8, which has curly quotes
+    utf8: bool,
 }
 
 impl Quoter {
@@ -120,7 +127,14 @@ impl Quoter {
         Self {
             style,
             hide_control,
+            utf8: false,
         }
+    }
+
+    /// Tells the `locale` and `clocale` styles whether the locale is UTF-8
+    pub fn with_utf8(mut self, utf8: bool) -> Self {
+        self.utf8 = utf8;
+        self
     }
 
     /// Quotes `name` for output
@@ -129,6 +143,10 @@ impl Quoter {
             QuotingStyle::Literal => self.literal(name),
             QuotingStyle::Escape => escape(name, true),
             QuotingStyle::C => c_style(name),
+            QuotingStyle::Locale if self.utf8 => custom(name, "\u{2018}", "\u{2019}"),
+            QuotingStyle::Locale => custom(name, "'", "'"),
+            QuotingStyle::Clocale if self.utf8 => custom(name, "\u{2018}", "\u{2019}"),
+            QuotingStyle::Clocale => c_style(name),
             QuotingStyle::Shell => self.shell(name, false, false),
             QuotingStyle::ShellAlways => self.shell(name, true, false),
             QuotingStyle::ShellEscape => self.shell(name, false, true),
@@ -182,6 +200,13 @@ impl Quoter {
             return name.to_vec();
         }
         let mut out = Vec::with_capacity(name.len() + 2);
+        if !has_unprintable && uses_double_quotes(name) {
+            // GNU prefers "it's" to 'it'\''s' when nothing inside is special
+            out.push(b'"');
+            out.extend_from_slice(name);
+            out.push(b'"');
+            return out;
+        }
         if escape && has_unprintable {
             // 'printable run'$'\n'... : single quotes and ANSI-C quotes alternate
             let (mut in_single, mut in_ansi) = (false, false);
@@ -229,6 +254,12 @@ impl Quoter {
     }
 }
 
+/// Whether a name with an apostrophe is quoted with double quotes in the
+/// shell styles: it has no character that is special inside them
+fn uses_double_quotes(name: &[u8]) -> bool {
+    name.contains(&b'\'') && !name.iter().any(|b| matches!(b, b'"' | b'$' | b'`' | b'\\'))
+}
+
 /// Whether the shell styles must quote this name
 fn needs_shell_quotes(name: &[u8]) -> bool {
     if name.is_empty() || matches!(name[0], b'#' | b'~') {
@@ -265,6 +296,43 @@ fn c_style(name: &[u8]) -> Vec<u8> {
     }
     out.push(b'"');
     out
+}
+
+/// `left` and `right` quotes around the name with the C escapes; the right
+/// quote and the backslash are escaped, as in GNU's `locale` style
+fn custom(name: &[u8], left: &str, right: &str) -> Vec<u8> {
+    let mut out = left.as_bytes().to_vec();
+    let mut buf = [0u8; 4];
+    for p in pieces(name) {
+        match p {
+            Piece::Ch(c) if c.encode_utf8(&mut buf) == right => {
+                out.push(b'\\');
+                out.extend_from_slice(right.as_bytes());
+            }
+            Piece::Ch('\\') => out.extend_from_slice(b"\\\\"),
+            p if p.is_printable() => push_piece_raw(&mut out, p),
+            p => push_escape(&mut out, p),
+        }
+    }
+    out.extend_from_slice(right.as_bytes());
+    out
+}
+
+/// Whether the locale's character set is UTF-8: `LC_ALL`, then `LC_CTYPE`,
+/// then `LANG`, the first one that is set and not empty
+pub fn locale_is_utf8() -> bool {
+    let value = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .find(|v| !v.is_empty());
+    value.is_some_and(|v| is_utf8_locale(&v))
+}
+
+fn is_utf8_locale(locale: &str) -> bool {
+    let charset = locale.split('@').next().unwrap_or("");
+    charset.split_once('.').is_some_and(|(_, set)| {
+        set.eq_ignore_ascii_case("utf-8") || set.eq_ignore_ascii_case("utf8")
+    })
 }
 
 /// Quotes a path for an error message. Always safe to print: control
@@ -317,6 +385,75 @@ mod tests {
     }
 
     #[test]
+    fn test_double_quotes_for_apostrophes() {
+        for style in [
+            QuotingStyle::Shell,
+            QuotingStyle::ShellAlways,
+            QuotingStyle::ShellEscape,
+            QuotingStyle::ShellEscapeAlways,
+        ] {
+            assert_eq!(q(style, false, b"it's"), "\"it's\"", "{style:?}");
+            assert_eq!(q(style, false, b"'"), "\"'\"", "{style:?}");
+            assert_eq!(q(style, false, b"it's x"), "\"it's x\"", "{style:?}");
+            // a character that is special inside double quotes keeps the single ones
+            for name in ["it's \"x\"", "it's$x", "it's`", "it's\\x"] {
+                let single = format!("'{}'", name.replace('\'', "'\\''"));
+                assert_eq!(q(style, false, name.as_bytes()), single, "{style:?} {name}");
+            }
+        }
+        assert_eq!(
+            q(QuotingStyle::ShellEscape, false, b"it's\tx"),
+            "'it'\\''s'$'\\t''x'"
+        );
+        // names without an apostrophe are unchanged
+        assert_eq!(q(QuotingStyle::Shell, false, b"a b"), "'a b'");
+        assert_eq!(q(QuotingStyle::ShellAlways, false, b"a"), "'a'");
+    }
+
+    #[test]
+    fn test_locale_and_clocale_styles() {
+        let ql = |style, utf8, name: &str| {
+            let quoter = Quoter::new(style, false).with_utf8(utf8);
+            String::from_utf8_lossy(&quoter.quote(name.as_bytes())).into_owned()
+        };
+        // no UTF-8: locale uses plain single quotes, clocale falls back to c
+        assert_eq!(ql(QuotingStyle::Locale, false, "it's x"), "'it\\'s x'");
+        assert_eq!(ql(QuotingStyle::Locale, false, "a\"b\\c"), "'a\"b\\\\c'");
+        assert_eq!(ql(QuotingStyle::Locale, false, "t\tn"), "'t\\tn'");
+        assert_eq!(
+            ql(QuotingStyle::Clocale, false, "it's \"x\""),
+            "\"it's \\\"x\\\"\""
+        );
+        assert_eq!(ql(QuotingStyle::Clocale, false, "plain"), "\"plain\"");
+        // UTF-8: curly quotes, only the closing one is escaped
+        assert_eq!(
+            ql(QuotingStyle::Locale, true, "it's x"),
+            "\u{2018}it's x\u{2019}"
+        );
+        assert_eq!(
+            ql(QuotingStyle::Clocale, true, "a\"b"),
+            "\u{2018}a\"b\u{2019}"
+        );
+        assert_eq!(
+            ql(QuotingStyle::Locale, true, "\u{2018}q\u{2019}"),
+            "\u{2018}\u{2018}q\\\u{2019}\u{2019}"
+        );
+        // the locale styles quote every name, so nothing needs aligning
+        let quoter = Quoter::new(QuotingStyle::Locale, false);
+        assert!(!quoter.aligns() && !quoter.is_quoted(b"a b"));
+    }
+
+    #[test]
+    fn test_utf8_locale_detection() {
+        for yes in ["en_US.UTF-8", "C.UTF-8", "de_DE.utf8", "sr_RS.UTF-8@latin"] {
+            assert!(is_utf8_locale(yes), "{yes}");
+        }
+        for no in ["C", "POSIX", "en_US", "en_US.ISO-8859-1", ""] {
+            assert!(!is_utf8_locale(no), "{no}");
+        }
+    }
+
+    #[test]
     fn test_escape_style() {
         assert_eq!(q(QuotingStyle::Escape, false, b"a b"), "a\\ b");
         assert_eq!(q(QuotingStyle::Escape, false, b"a\\b"), "a\\\\b");
@@ -358,7 +495,8 @@ mod tests {
         assert_eq!(q(QuotingStyle::Shell, false, b"plain.txt"), "plain.txt");
         assert_eq!(q(QuotingStyle::Shell, false, b"a b"), "'a b'");
         assert_eq!(q(QuotingStyle::Shell, false, b""), "''");
-        assert_eq!(q(QuotingStyle::Shell, false, b"it's"), "'it'\\''s'");
+        assert_eq!(q(QuotingStyle::Shell, false, b"it's"), "\"it's\"");
+        assert_eq!(q(QuotingStyle::Shell, false, b"it's$"), "'it'\\''s$'");
         assert_eq!(q(QuotingStyle::Shell, false, b"~home"), "'~home'");
         assert_eq!(q(QuotingStyle::Shell, false, b"a~"), "a~");
         assert_eq!(q(QuotingStyle::Shell, false, b"#c"), "'#c'");

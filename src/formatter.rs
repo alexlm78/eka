@@ -47,7 +47,8 @@ impl<'a> Formatter<'a> {
             layout,
             width,
             users: UsersCache::new(),
-            quoter: Quoter::new(args.quoting_style(tty), args.hide_control(tty)),
+            quoter: Quoter::new(args.quoting_style(tty), args.hide_control(tty))
+                .with_utf8(crate::quoting::locale_is_utf8()),
             // GNU ls drops the tabs when the width is unlimited
             tab_size: if width == 0 { 0 } else { args.tab_size() },
             pad_unquoted: Cell::new(false),

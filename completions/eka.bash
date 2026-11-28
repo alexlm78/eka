@@ -86,7 +86,7 @@ _eka() {
                     return 0
                     ;;
                 --quoting-style)
-                    COMPREPLY=($(compgen -W "literal shell shell-always shell-escape shell-escape-always c escape" -- "${cur}"))
+                    COMPREPLY=($(compgen -W "literal shell shell-always shell-escape shell-escape-always c locale clocale escape" -- "${cur}"))
                     return 0
                     ;;
                 --sort)

@@ -5,6 +5,22 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.15] - 2026-11-28
+
+### Added
+
+- `--quoting-style=locale` and `clocale`, also from `QUOTING_STYLE`. In a
+  UTF-8 locale (`LC_ALL`, `LC_CTYPE` or `LANG`) they quote with `‘…’`; in
+  other locales `locale` uses `'…'` and `clocale` uses `"…"`, like `c`.
+
+### Fixed
+
+- The shell styles quote a name with an apostrophe in double quotes
+  (`"it's"`) when nothing inside is special there, as GNU does, instead of
+  `'it'\''s'`. Names that also have `"`, `$`, `` ` ``, `\` or an unprintable
+  character keep the single quotes.
+- Error messages use the same quoting, so `"it's"` replaces `'it'\''s'`.
+
 ## [0.5.13] - 2026-11-28
 
 ### Added

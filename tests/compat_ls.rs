@@ -316,6 +316,11 @@ fn hostile_tree() -> Fixture {
         "dq\"x",
         "semi;colon",
         "paren(s)",
+        "it's",
+        "it's x",
+        "it's \"x\"",
+        "it's$y",
+        "'",
     ] {
         f.file(name, 1, day(1));
     }
@@ -452,6 +457,8 @@ fn gnu_quoting_styles_match() {
         "shell-escape-always",
         "c",
         "escape",
+        "locale",
+        "clocale",
     ] {
         cases.push(vec![
             "-1",
@@ -469,6 +476,21 @@ fn gnu_quoting_styles_match() {
         &hostile_tree(),
         &[&["-C", "-w", "60", "--quoting-style=shell-escape"]],
     );
+}
+
+#[test]
+fn gnu_locale_quotes_match_in_a_utf8_locale() {
+    need_gnu!();
+    let f = hostile_tree();
+    f.file("\u{2018}open", 1, day(1));
+    f.file("close\u{2019}", 1, day(1));
+    let env = [("LC_ALL", "C.UTF-8")];
+    for style in ["locale", "clocale", "shell", "shell-escape-always", "c"] {
+        let option = format!("--quoting-style={style}");
+        let args = ["-1", option.as_str()];
+        let (mine, theirs) = (eka_env(&f, &args, &env), sys_ls_env(&f, &args, &env));
+        assert_eq!(text(&mine.stdout), text(&theirs.stdout), "{style}");
+    }
 }
 
 #[test]

@@ -62,8 +62,9 @@ In order of value:
 1. ~~`LSCOLORS`, `CLICOLOR` and `CLICOLOR_FORCE` (macOS), and the color of a
    symbolic link's target in `-l`.~~ Done in 0.5.13. Without `LS_COLORS` and
    `LSCOLORS`, eka keeps its own palette on purpose.
-2. Quoting: double quotes for names with an apostrophe in the shell styles,
-   and the `locale` and `clocale` styles.
+2. ~~Quoting: double quotes for names with an apostrophe in the shell styles,
+   and the `locale` and `clocale` styles.~~ Done in 0.5.15. Left: escape
+   every non-ASCII character in a locale that is not UTF-8, as GNU does.
 3. Small options: `--author`, `--sort=width`, `--zero`, `--hyperlink`.
 4. Display width of wide (CJK) and combining characters in the column layouts.
 5. Timestamps: the six-month window, future dates, and the `locale` style in

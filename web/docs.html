@@ -149,7 +149,7 @@
     <tr><td><code>-Q</code>, <code>--quote-name</code></td><td>Enclose names in double quotes, with C escapes</td></tr>
     <tr><td><code>-q</code>, <code>--hide-control-chars</code></td><td>Print <code>?</code> instead of unprintable characters</td></tr>
     <tr><td><code>--show-control-chars</code></td><td>Print unprintable characters as they are (default when output is not a terminal)</td></tr>
-    <tr><td><code>--quoting-style=WORD</code></td><td><code>literal</code>, <code>shell</code>, <code>shell-always</code>, <code>shell-escape</code>, <code>shell-escape-always</code>, <code>c</code> or <code>escape</code></td></tr>
+    <tr><td><code>--quoting-style=WORD</code></td><td><code>literal</code>, <code>shell</code>, <code>shell-always</code>, <code>shell-escape</code>, <code>shell-escape-always</code>, <code>c</code>, <code>escape</code>, <code>locale</code> or <code>clocale</code></td></tr>
     </tbody>
   </table></div>
 
@@ -272,7 +272,7 @@
     <li><b>Sort order:</b> eka approximates GNU collation. It matches GNU <code>ls</code> on Latin-script names, ASCII punctuation, digits and accented Latin-1 letters. On Linux it follows glibc; in a 900-name random-symbol test, 3 pairs differing only in punctuation and accents or case sort differently. Other scripts and language rules (Spanish <code>ch</code>, German <code>ß</code>) sort by code point.</li>
     <li><b>Newlines in names:</b> with <code>--quoting-style=literal</code> or <code>shell</code> (and <code>-N</code>) eka prints <code>?</code>. GNU coreutils 9.4 prints it raw; newer versions print <code>?</code>.</li>
     <li><b>Column fit:</b> eka lets columns fill the width exactly (<code>total &lt;= width</code>), like recent coreutils. Ubuntu's 9.4 needs <code>total &lt; width</code>.</li>
-    <li><b>Quoting:</b> shell styles always use single quotes (<code>'it'\''s'</code>); GNU uses double quotes for a name with an apostrophe. <code>locale</code> and <code>clocale</code> styles are not implemented. With <code>--quoting-style=shell</code>, a name whose only special character is a control character is quoted by eka and left bare by GNU.</li>
+    <li><b>Quoting:</b> in a locale whose character set is not UTF-8, GNU escapes every non-ASCII character (<code>"caf\303\251"</code> with <code>-Q</code>); eka prints printable characters as they are. With <code>--quoting-style=shell</code>, a name whose only special character is a control character is quoted by eka and left bare by GNU.</li>
     <li><b>Bidi overrides</b> (such as U+202E) are always unprintable. GNU decides by locale.</li>
     <li><b>Wide characters:</b> column widths count code points, so CJK is not measured correctly.</li>
     <li><b><code>total</code></b> counts 1 KiB blocks, as GNU does; BSD/macOS <code>ls</code> counts 512-byte blocks.</li>
