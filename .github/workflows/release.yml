@@ -20,7 +20,7 @@ env:
 jobs:
   verify:
     name: verify
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
@@ -51,6 +51,8 @@ jobs:
         run: |
           cargo fmt --all --check
           cargo clippy --all-targets --locked -- -D warnings
+          # GNU ls is `gnuls` on Ubuntu 26.04, where /bin/ls is uutils
+          if [ -x /usr/bin/gnuls ]; then export EKA_TEST_LS=/usr/bin/gnuls; fi
           cargo test --locked
       - name: Check that the crate can be published
         run: cargo publish --dry-run --locked

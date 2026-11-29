@@ -253,6 +253,15 @@ pub fn system_ls_is_gnu() -> bool {
         .is_ok_and(|o| o.status.success() && String::from_utf8_lossy(&o.stdout).contains("GNU"))
 }
 
+/// Whether the reference ls takes the option. Older GNU coreutils (Ubuntu 22.04
+/// has 8.32) lack newer ones such as `--zero` and `--sort=width`.
+pub fn ls_accepts(option: &str) -> bool {
+    Command::new(ls_path())
+        .args([option, "-d", "/"])
+        .output()
+        .is_ok_and(|o| o.status.success())
+}
+
 pub fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }

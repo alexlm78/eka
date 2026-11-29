@@ -119,6 +119,16 @@ macro_rules! need_gnu {
     };
 }
 
+/// Skips the test when the reference ls is too old to know the option
+macro_rules! need_option {
+    ($option:expr) => {
+        if !ls_accepts($option) {
+            eprintln!("skipping: {} has no {}", ls_path(), $option);
+            return;
+        }
+    };
+}
+
 #[test]
 fn short_formats_match() {
     need_ls!();
@@ -632,6 +642,7 @@ fn gnu_author_matches() {
 #[test]
 fn gnu_sort_width_matches() {
     need_gnu!();
+    need_option!("--sort=width");
     assert_same(
         &standard_tree(),
         &[
@@ -653,6 +664,7 @@ fn gnu_sort_width_matches() {
 #[test]
 fn gnu_zero_matches() {
     need_gnu!();
+    need_option!("--zero");
     let f = standard_tree();
     assert_same(
         &f,
@@ -692,6 +704,7 @@ fn gnu_zero_matches() {
 #[test]
 fn gnu_zero_prints_a_newline_in_a_name_as_it_is() {
     need_gnu!();
+    need_option!("--zero");
     let f = Fixture::new();
     f.file("two\nlines", 1, day(1));
     f.file("tab\tname", 1, day(1));
@@ -723,10 +736,12 @@ fn gnu_hyperlinks_match() {
             &["--hyperlink=always", "-1", "sub", "link-dir", "a1"],
             &["--hyperlink=always", "-lL", "link-ok"],
             &["--hyperlink=always", "-lR", "sub"],
-            &["--hyperlink=always", "-1", "--zero"],
         ],
     );
     assert_same_columns(&f, &[&["--hyperlink=always", "-C", "-w", "40"]]);
+    if ls_accepts("--zero") {
+        assert_same(&f, &[&["--hyperlink=always", "-1", "--zero"]]);
+    }
     // Hyperlinks go inside the color escapes (GNU also emits a reset before
     // the first colored name, which eka omits)
     let env = [("LS_COLORS", "di=34:ln=36:or=31")];
