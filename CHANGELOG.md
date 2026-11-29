@@ -15,6 +15,14 @@ change behavior.
   every code point counted as one, so columns with such names did not line up
   and did not match GNU `ls`.
 
+### Changed
+
+- The comparison tests check the six-month window, future and pre-1970
+  dates against GNU `ls` in four time zones and every time style. They found
+  no difference.
+- Documented that the `locale` time style prints English month names in every
+  locale, where GNU takes them from the C library.
+
 ### Added
 
 - The `unicode-width` crate, with no dependencies of its own, for the widths.

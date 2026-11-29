@@ -69,8 +69,11 @@ In order of value:
    in 0.5.17.
 4. ~~Display width of wide (CJK) and combining characters in the column
    layouts.~~ Done in 0.5.19.
-5. Timestamps: the six-month window, future dates, and the `locale` style in
-   locales other than `C`.
+5. ~~Timestamps: the six-month window, future dates, and the `locale` style in
+   locales other than `C`.~~ The window and future dates already matched GNU
+   and are now compared in the tests, in four time zones and every style.
+   Left: month names of other locales, which need the `LC_TIME` data of libc
+   (not reachable without `unsafe`); documented as a difference.
 
 ## Phase 3: platform parity
 

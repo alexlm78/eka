@@ -23,7 +23,12 @@ pub fn day(n: i64) -> i64 {
 }
 
 fn at(secs: i64) -> SystemTime {
-    SystemTime::UNIX_EPOCH + Duration::from_secs(secs as u64)
+    let offset = Duration::from_secs(secs.unsigned_abs());
+    if secs < 0 {
+        SystemTime::UNIX_EPOCH - offset
+    } else {
+        SystemTime::UNIX_EPOCH + offset
+    }
 }
 
 /// A private temporary directory that is removed when dropped

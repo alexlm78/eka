@@ -839,6 +839,43 @@ fn gnu_columns_use_the_display_width_of_wide_and_combining_characters() {
 }
 
 #[test]
+fn gnu_time_window_and_future_dates_match() {
+    need_gnu!();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let six_months = 31_556_952 / 2;
+    let day_secs = 86_400;
+    let f = Fixture::new();
+    // a day either side of the six-month cut, so the test does not depend on
+    // the second it runs in
+    f.file("inside", 1, now - six_months + day_secs);
+    f.file("outside", 1, now - six_months - day_secs);
+    f.file("yesterday", 1, now - day_secs);
+    f.file("soon", 1, now + 3_600);
+    f.file("next-year", 1, now + 365 * day_secs);
+    f.file("far-future", 1, now + 200 * 365 * day_secs);
+    f.file("before-1970", 1, -day_secs * 400);
+    f.file("epoch", 1, 0);
+    let styles = ["locale", "iso", "long-iso", "full-iso", "+%Y|%b"];
+    for tz in [
+        "UTC",
+        "America/Mexico_City",
+        "Asia/Kolkata",
+        "Pacific/Auckland",
+    ] {
+        let env = [("TZ", tz), ("LC_ALL", "C")];
+        for style in styles {
+            let style = format!("--time-style={style}");
+            let args = ["-l", style.as_str()];
+            let (mine, theirs) = (eka_env(&f, &args, &env), sys_ls_env(&f, &args, &env));
+            assert_eq!(text(&mine.stdout), text(&theirs.stdout), "{tz} {args:?}");
+        }
+    }
+}
+
+#[test]
 fn gnu_format_and_indicator_options_match() {
     need_ls!();
     if !system_ls_is_gnu() {

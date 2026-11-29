@@ -277,6 +277,7 @@
     <li><b>Column fit:</b> eka lets columns fill the width exactly (<code>total &lt;= width</code>), like recent coreutils. Ubuntu's 9.4 needs <code>total &lt; width</code>.</li>
     <li><b>Quoting:</b> in a locale whose character set is not UTF-8, GNU escapes every non-ASCII character (<code>"caf\303\251"</code> with <code>-Q</code>); eka prints printable characters as they are. With <code>--quoting-style=shell</code>, a name whose only special character is a control character is quoted by eka and left bare by GNU.</li>
     <li><b>Bidi overrides</b> (such as U+202E) are always unprintable. GNU decides by locale.</li>
+    <li><b>Month names:</b> with the default <code>locale</code> time style GNU takes month names from the C library (<code>März</code>, <code>déc.</code>, <code>3月</code>); eka always prints the English ones of the <code>C</code> locale. <code>iso</code>, <code>long-iso</code> and <code>full-iso</code> do not depend on the locale.</li>
     <li><b><code>total</code></b> counts 1 KiB blocks, as GNU does; BSD/macOS <code>ls</code> counts 512-byte blocks.</li>
     <li><b>Attribute markers:</b> on macOS <code>-l</code> prints <code>@</code> for extended attributes but not <code>+</code> for ACLs. On Linux it prints <code>+</code> (POSIX ACL) and <code>.</code> (SELinux). The column appears only when some file has a marker.</li>
     <li><b><code>-U</code>/<code>-f</code>:</b> eka puts <code>.</code> and <code>..</code> first rather than where <code>readdir</code> returns them.</li>
