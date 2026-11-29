@@ -1,6 +1,6 @@
 [package]
 name = "eka-ls"
-version = "0.5.17"
+version = "0.5.19"
 edition = "2024"
 rust-version = "1.88"
 description = "A modern replacement for ls with GNU-compatible output (installs the eka command)"
@@ -21,6 +21,7 @@ terminal_size = "0.4.4"
 xattr = "1.6.1"
 clap_complete = "4.6.11"
 gethostname = "1.1.0"
+unicode-width = "0.2"
 
 [[bin]]
 name = "eka"

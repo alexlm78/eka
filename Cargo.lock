@@ -171,13 +171,14 @@ checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 
 [[package]]
 name = "eka-ls"
-version = "0.5.17"
+version = "0.5.19"
 dependencies = [
  "chrono",
  "clap",
  "clap_complete",
  "gethostname",
  "terminal_size",
+ "unicode-width",
  "uzers",
  "xattr",
 ]
@@ -379,6 +380,12 @@ name = "unicode-ident"
 version = "1.0.24"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
+
+[[package]]
+name = "unicode-width"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
 name = "utf8parse"

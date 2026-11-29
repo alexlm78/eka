@@ -67,7 +67,8 @@ In order of value:
    every non-ASCII character in a locale that is not UTF-8, as GNU does.
 3. ~~Small options: `--author`, `--sort=width`, `--zero`, `--hyperlink`.~~ Done
    in 0.5.17.
-4. Display width of wide (CJK) and combining characters in the column layouts.
+4. ~~Display width of wide (CJK) and combining characters in the column
+   layouts.~~ Done in 0.5.19.
 5. Timestamps: the six-month window, future dates, and the `locale` style in
    locales other than `C`.
 

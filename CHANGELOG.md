@@ -5,6 +5,20 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.19] - 2026-11-29
+
+### Fixed
+
+- Column layouts, the owner and group columns of `-l`, and `--sort=width` now
+  measure names by their display width: wide characters (CJK, Hangul,
+  full-width forms, emoji) take two columns and combining marks none. Before,
+  every code point counted as one, so columns with such names did not line up
+  and did not match GNU `ls`.
+
+### Added
+
+- The `unicode-width` crate, with no dependencies of its own, for the widths.
+
 ## [0.5.17] - 2026-11-28
 
 ### Added

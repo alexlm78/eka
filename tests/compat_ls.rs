@@ -800,6 +800,43 @@ fn gnu_hyperlinks_encode_special_names_like_ls() {
 }
 
 #[test]
+fn gnu_columns_use_the_display_width_of_wide_and_combining_characters() {
+    need_gnu!();
+    let f = Fixture::new();
+    for (i, name) in [
+        "日本語",
+        "日本人",
+        "한글",
+        "ａｂ",
+        "e\u{301}",
+        "caf\u{e9}",
+        "plain",
+        "abc",
+        "z",
+    ]
+    .iter()
+    .enumerate()
+    {
+        f.file(name, 1, day(i as i64 + 1));
+    }
+    let env = [("LC_ALL", "C.UTF-8")];
+    let mut cases: Vec<&[&str]> = vec![
+        &["-C", "-w", "30"],
+        &["-x", "-w", "30"],
+        &["-C", "-w", "20"],
+        &["-m", "-w", "30"],
+        &["-C", "-F", "-w", "30"],
+    ];
+    if ls_accepts("--sort=width") {
+        cases.push(&["-1", "--sort=width"]);
+    }
+    for args in cases {
+        let (mine, theirs) = (eka_env(&f, args, &env), sys_ls_env(&f, args, &env));
+        assert_eq!(text(&mine.stdout), text(&theirs.stdout), "{args:?}");
+    }
+}
+
+#[test]
 fn gnu_format_and_indicator_options_match() {
     need_ls!();
     if !system_ls_is_gnu() {

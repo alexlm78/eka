@@ -1386,3 +1386,21 @@ fn hyperlink_wraps_names_in_osc_8() {
     let bad = eka_env(&f, &["--hyperlink=sometimes"], &[]);
     assert!(!bad.status.success());
 }
+
+#[test]
+fn columns_count_wide_characters_as_two_cells() {
+    let f = Fixture::new();
+    for (i, name) in ["日本語", "日本人", "日本木"].iter().enumerate() {
+        f.file(name, 1, day(i as i64 + 1));
+    }
+    // each name takes 6 cells, so two of them and the gap need 14
+    let lines = |width: &str| ok(&eka_env(&f, &["-x", "-w", width], &[])).lines().count();
+    assert_eq!(lines("13"), 3);
+    assert_eq!(lines("14"), 2);
+    // an accent adds no cell: these three fit in one row of width 11
+    let g = Fixture::new();
+    for (i, name) in ["e\u{301}", "a\u{301}", "o\u{301}"].iter().enumerate() {
+        g.file(name, 1, day(i as i64 + 1));
+    }
+    assert_eq!(ok(&eka_env(&g, &["-x", "-w", "7"], &[])).lines().count(), 1);
+}

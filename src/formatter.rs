@@ -10,6 +10,7 @@ use std::fmt::Write as _;
 use std::io::{self, IsTerminal, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::time::{Duration, SystemTime};
+use unicode_width::UnicodeWidthStr;
 use uzers::{Groups, Users, UsersCache};
 
 /// Half a Gregorian year, the cutoff between "Mon DD HH:MM" and "Mon DD  YYYY"
@@ -445,9 +446,10 @@ fn indent(out: &mut impl Write, mut from: usize, to: usize, tab_size: usize) -> 
     Ok(())
 }
 
-/// Display columns of a name; invalid UTF-8 bytes count as one column each
+/// Display columns of a name: wide (CJK) characters take two, combining marks
+/// none, and invalid UTF-8 bytes one column each (as U+FFFD)
 pub fn name_width(name: &[u8]) -> usize {
-    String::from_utf8_lossy(name).chars().count()
+    String::from_utf8_lossy(name).width()
 }
 
 /// Formats a size like `ls -h` (powers of 1024) or `ls --si` (powers of 1000):
@@ -542,6 +544,20 @@ pub fn format_time(t: SystemTime, now: SystemTime, style: &TimeStyle) -> String 
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn wide_and_combining_characters_take_their_display_columns() {
+        assert_eq!(name_width(b"plain"), 5);
+        // two columns each
+        assert_eq!(name_width("日本語".as_bytes()), 6);
+        assert_eq!(name_width("한글".as_bytes()), 4);
+        assert_eq!(name_width("ａｂ".as_bytes()), 4);
+        // an accent has no column of its own
+        assert_eq!(name_width("e\u{301}".as_bytes()), 1);
+        assert_eq!(name_width("caf\u{e9}".as_bytes()), 4);
+        // a stray byte shows as one replacement character
+        assert_eq!(name_width(b"a\xffb"), 3);
+    }
     use super::*;
     use crate::types::FileType;
     use std::path::PathBuf;
