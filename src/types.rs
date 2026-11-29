@@ -124,6 +124,9 @@ pub struct FileEntry {
     pub links_to_dir: bool,
     /// For a link: the type of what it points to, `None` when broken
     pub target_type: Option<FileType>,
+    /// Following the link failed (`-L` on a broken link or a loop). GNU lists
+    /// the entry with `?` where it would print the file's data
+    pub unreadable: bool,
 }
 
 /// Splits a device number into (major, minor)
@@ -171,11 +174,12 @@ impl FileEntry {
     pub fn with_name(path: PathBuf, name: OsString, deref: bool) -> std::io::Result<Self> {
         // lstat by default, so broken links are still listed
         let mut metadata = fs::symlink_metadata(&path)?;
-        if deref
-            && metadata.file_type().is_symlink()
-            && let Ok(target_meta) = fs::metadata(&path)
-        {
-            metadata = target_meta;
+        if deref && metadata.file_type().is_symlink() {
+            match fs::metadata(&path) {
+                Ok(target_meta) => metadata = target_meta,
+                // GNU keeps the entry but knows nothing but its name and type
+                Err(_) => return Ok(Self::unreadable(path, name)),
+            }
         }
         let bytes = name.as_bytes();
 
@@ -214,8 +218,35 @@ impl FileEntry {
             blocks: metadata.blocks(),
             links_to_dir,
             target_type,
+            unreadable: false,
             path,
         })
+    }
+
+    /// A link that `-L` cannot follow: only the name and the fact that it is a
+    /// link are known
+    fn unreadable(path: PathBuf, name: OsString) -> Self {
+        Self {
+            name,
+            path,
+            file_type: FileType::BrokenSymlink,
+            size: 0,
+            rdev: 0,
+            permissions: "l?????????".to_owned(),
+            modified: SystemTime::UNIX_EPOCH,
+            accessed: SystemTime::UNIX_EPOCH,
+            created: None,
+            changed: SystemTime::UNIX_EPOCH,
+            symlink_target: None,
+            inode: 0,
+            nlink: 0,
+            uid: 0,
+            gid: 0,
+            blocks: 0,
+            links_to_dir: false,
+            target_type: None,
+            unreadable: true,
+        }
     }
 
     /// Creates an entry from a directory read without calling stat: the type
@@ -258,6 +289,7 @@ impl FileEntry {
             blocks: 0,
             links_to_dir: false,
             target_type: None,
+            unreadable: false,
             // Only directories are visited again, so only they keep a path
             path: if file_type == FileType::Directory {
                 entry.path()

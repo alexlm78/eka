@@ -82,7 +82,13 @@ fn run(out: &mut impl Write, args: &Args) -> io::Result<i32> {
         } else {
             fs::symlink_metadata(p)
         };
-        let meta = meta.or_else(|_| fs::symlink_metadata(p));
+        // Only without -H and -L may a link that cannot be followed be listed
+        // as itself; with them GNU reports it and lists nothing
+        let meta = if args.dereference_cmdline() {
+            meta
+        } else {
+            meta.or_else(|_| fs::symlink_metadata(p))
+        };
         match meta {
             // Directory operands become entries too, so they sort like any other
             Ok(m) if m.is_dir() && !args.directories => {

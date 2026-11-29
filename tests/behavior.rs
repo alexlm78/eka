@@ -632,13 +632,22 @@ fn long_format_shows_link_targets() {
 #[test]
 fn dereference_shows_the_target_but_keeps_broken_links() {
     let f = links_tree();
-    let rows = long_lines(&f, &["-L"]);
+    let long = eka(&f, &["-lL"]);
+    // the broken link is reported (exit 1) but the listing carries on
+    assert_eq!(long.status.code(), Some(1));
+    let rows: Vec<String> = text(&long.stdout)
+        .lines()
+        .filter(|l| !l.starts_with("total"))
+        .map(str::to_owned)
+        .collect();
     let row = |name: &str| rows.iter().find(|r| r.ends_with(name)).unwrap().clone();
     assert!(row(" ok").starts_with("-rw-r--r-- 1"), "{rows:?}");
     assert!(!row(" ok").contains("->"));
     assert_eq!(row(" ok").split_whitespace().nth(4), Some("10"));
     assert!(row(" dirlink").starts_with('d'), "{rows:?}");
-    assert!(row(" broken -> missing").starts_with('l'), "{rows:?}");
+    // nothing is known about a link that cannot be followed, not even its target
+    assert!(row(" broken").starts_with("l?????????"), "{rows:?}");
+    assert!(!row(" broken").contains("->"), "{rows:?}");
 }
 
 #[test]
@@ -1403,4 +1412,39 @@ fn columns_count_wide_characters_as_two_cells() {
         g.file(name, 1, day(i as i64 + 1));
     }
     assert_eq!(ok(&eka_env(&g, &["-x", "-w", "7"], &[])).lines().count(), 1);
+}
+
+#[test]
+fn dereference_lists_a_link_it_cannot_follow_with_question_marks() {
+    let f = flat_tree();
+    f.link("nowhere", "broken");
+    // an entry in a directory: reported (1), still listed, nothing known
+    let long = eka_env(&f, &["-lL"], &[]);
+    assert_eq!(long.status.code(), Some(1));
+    assert!(
+        text(&long.stderr).contains("cannot access"),
+        "{:?}",
+        text(&long.stderr)
+    );
+    let out = text(&long.stdout);
+    let row = out.lines().find(|l| l.ends_with(" broken")).unwrap();
+    let fields: Vec<&str> = row.split_whitespace().collect();
+    assert_eq!(
+        fields,
+        ["l?????????", "?", "?", "?", "?", "?", "broken"],
+        "{row:?}"
+    );
+    assert!(!row.contains("->"), "{row:?}");
+    // a command-line operand: serious (2) and not listed
+    let operand = eka_env(&f, &["-lL", "broken"], &[]);
+    assert_eq!(operand.status.code(), Some(2));
+    assert!(operand.stdout.is_empty());
+    // a plain -L never looks, so it reports nothing, as GNU does
+    let plain = eka_env(&f, &["-L"], &[]);
+    assert_eq!(plain.status.code(), Some(0));
+    assert!(text(&plain.stdout).lines().any(|l| l == "broken"));
+    // -F needs the type, so it looks and still marks the link
+    let marked = eka_env(&f, &["-LF"], &[]);
+    assert_eq!(marked.status.code(), Some(1));
+    assert!(text(&marked.stdout).lines().any(|l| l == "broken@"));
 }

@@ -146,7 +146,7 @@ When several paths are given, files are listed first, then each directory under 
 | `-I`, `--ignore=PATTERN` | Do not list entries matching the shell `PATTERN`; repeatable, applies even with `-a` |
 | `--hide=PATTERN` | Like `-I`, but `-a` and `-A` override it |
 | `-B`, `--ignore-backups` | Do not list entries ending with `~` |
-| `-L`, `--dereference` | Show information for the file a symlink points to |
+| `-L`, `--dereference` | Show information for the file a symlink points to. A link that cannot be followed is reported, exit status 1 (2 for an operand, which is not listed), and stays in the listing with `?` in the long format |
 | `-H`, `--dereference-command-line` | Follow symlinks named on the command line |
 | `-P` | Never follow symlinks (default); overrides `-H` and `-L` |
 | `--time=WORD` | Show and sort by `atime` (`access`, `use`), `ctime` (`status`) `mtime` (`modification`) or `birth` (`creation`; prints `?` when the filesystem does not record it) |

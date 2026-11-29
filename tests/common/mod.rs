@@ -193,16 +193,17 @@ pub fn strip_attribute_marker(bytes: Vec<u8>) -> Vec<u8> {
             && b"-dlcbps".contains(&m[0])
             && m[1..].iter().all(|b| b"rwxsStT-".contains(b))
     };
+    // `-L` on a link it cannot follow lists `l?????????`; in a listing where
+    // other files carry a marker, eka pads that row with a space instead
+    const UNKNOWN_MODE: &[u8] = b"l?????????";
     let mut out = Vec::with_capacity(bytes.len());
     for (i, &b) in bytes.iter().enumerate() {
-        if b"@.+".contains(&b)
-            && i >= 10
-            && is_mode(&bytes[i - 10..i])
-            && bytes.get(i + 1) == Some(&b' ')
-        {
-            continue;
+        let after_mode = i >= 10 && bytes.get(i + 1) == Some(&b' ');
+        let marker = b"@.+".contains(&b) && after_mode && is_mode(&bytes[i - 10..i]);
+        let pad = b == b' ' && after_mode && bytes[i - 10..i] == *UNKNOWN_MODE;
+        if !(marker || pad) {
+            out.push(b);
         }
-        out.push(b);
     }
     out
 }

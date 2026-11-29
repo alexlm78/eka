@@ -876,6 +876,50 @@ fn gnu_time_window_and_future_dates_match() {
 }
 
 #[test]
+fn gnu_dereference_reports_links_it_cannot_follow() {
+    need_gnu!();
+    let f = standard_tree();
+    f.link("nowhere", "sub/inner-broken");
+    assert_same(
+        &f,
+        &[
+            &["-L"],
+            &["-L", "-1"],
+            &["-LF"],
+            &["-Lp"],
+            &["-lL"],
+            &["-lL", "--author"],
+            &["-ilL"],
+            &["-slL"],
+            &["-LR"],
+            &["-lLR"],
+            &["-lL", "sub"],
+            &["-lL", "link-dir"],
+            &["-lL", "link-ok", "link-broken"],
+            &["-L", "link-broken"],
+            &["-lL", "link-broken"],
+            &["-lH", "link-broken"],
+            &["-lH", "link-dir"],
+            &["-Ld", "link-broken"],
+            &["-lLd", "link-ok"],
+        ],
+    );
+    // a broken operand is a serious problem (2), a broken entry a minor one (1)
+    for (args, code) in [
+        (&["-lL"][..], 1),
+        (&["-LF"][..], 1),
+        (&["-L"][..], 0),
+        (&["-lL", "link-broken"][..], 2),
+        (&["-lL", "sub"][..], 1),
+    ] {
+        let mine = eka(&f, args);
+        let theirs = sys_ls(&f, args);
+        assert_eq!(mine.status.code(), Some(code), "eka {args:?}");
+        assert_eq!(theirs.status.code(), Some(code), "ls {args:?}");
+    }
+}
+
+#[test]
 fn gnu_format_and_indicator_options_match() {
     need_ls!();
     if !system_ls_is_gnu() {

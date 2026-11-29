@@ -155,7 +155,7 @@ impl<'a> Formatter<'a> {
         size_w: usize,
     ) -> io::Result<()> {
         if self.args.inode {
-            write!(out, "{:>inode_w$} ", entry.inode)?;
+            write!(out, "{:>inode_w$} ", Self::inode_text(entry))?;
         }
         if self.args.size {
             write!(out, "{:>size_w$} ", self.allocated_size(entry))?;
@@ -231,13 +231,19 @@ impl<'a> Formatter<'a> {
         // listing without extended attributes or ACLs is unchanged
         let markers: Vec<&str> = entries
             .iter()
-            .map(|e| crate::attrs::marker(&e.path))
+            .map(|e| {
+                if e.unreadable {
+                    ""
+                } else {
+                    crate::attrs::marker(&e.path)
+                }
+            })
             .collect();
         let marker_column = markers.iter().any(|m| !m.is_empty());
 
         for ((entry, row), marker) in entries.iter().zip(&rows).zip(&markers) {
             if self.args.inode {
-                write!(out, "{:>inode_w$} ", entry.inode)?;
+                write!(out, "{:>inode_w$} ", Self::inode_text(entry))?;
             }
             if self.args.size {
                 write!(out, "{:>block_w$} ", self.allocated_size(entry))?;
@@ -298,13 +304,22 @@ impl<'a> Formatter<'a> {
         out.write_all(&[self.eol])
     }
 
+    /// The inode number, or `?` for an entry GNU could not stat
+    fn inode_text(entry: &FileEntry) -> String {
+        if entry.unreadable {
+            "?".to_owned()
+        } else {
+            entry.inode.to_string()
+        }
+    }
+
     fn inode_width(&self, entries: &[FileEntry]) -> usize {
         if !self.args.inode {
             return 0;
         }
         entries
             .iter()
-            .map(|e| e.inode.to_string().len())
+            .map(|e| Self::inode_text(e).len())
             .max()
             .unwrap_or(0)
     }
@@ -330,6 +345,9 @@ impl<'a> Formatter<'a> {
     }
 
     fn allocated_size(&self, entry: &FileEntry) -> String {
+        if entry.unreadable {
+            return "?".to_owned();
+        }
         let bytes = entry.blocks.saturating_mul(512);
         if self.args.human() {
             human_size(bytes, self.args.si)
@@ -378,6 +396,16 @@ impl<'a> Formatter<'a> {
         } else {
             entry.size.to_string()
         };
+        if entry.unreadable {
+            let unknown = || "?".to_owned();
+            return LongRow {
+                nlink: unknown(),
+                owner: unknown(),
+                group: unknown(),
+                size: unknown(),
+                time: self.unknown_time(),
+            };
+        }
         LongRow {
             nlink: entry.nlink.to_string(),
             owner: self.user_name(entry.uid),
@@ -390,9 +418,16 @@ impl<'a> Formatter<'a> {
                     &self.args.time_style(),
                 )
             } else {
-                "?".to_string()
+                self.unknown_time()
             },
         }
+    }
+
+    /// `?` for a time that is not known, right-aligned in the width of a date
+    /// in the old-file format (GNU measures it on the epoch)
+    fn unknown_time(&self) -> String {
+        let sample = format_time(SystemTime::UNIX_EPOCH, self.now, &self.args.time_style());
+        format!("{:>width$}", "?", width = name_width(sample.as_bytes()))
     }
 
     /// Owner name, or the numeric id when it has no entry
@@ -585,6 +620,7 @@ mod tests {
             blocks: 8,
             links_to_dir: false,
             target_type: None,
+            unreadable: false,
         }
     }
 

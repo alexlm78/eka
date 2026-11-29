@@ -5,6 +5,22 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.21] - 2026-11-29
+
+### Fixed
+
+- `-L` on a link it cannot follow (broken, or a loop) now behaves as GNU `ls`.
+  An entry in a directory is reported with `cannot access`, the exit status is
+  1, and it stays in the listing: `-l` prints `l?????????` and `?` for the link
+  count, owner, group, size and time (the time right-aligned in the width of a
+  date), `-i` and `-s` print `?`, and `-F` still marks it with `@`. A
+  command-line operand is reported with exit status 2 and not listed. Before,
+  it was shown as the link itself with exit status 0.
+- A plain `-L` no longer stats the files, so it reports nothing, as GNU does.
+  It looks when `-F`, `-p`, `-R`, color or a sort needs the file.
+- An unknown time (`--time=birth` where the filesystem has none) is now
+  right-aligned in the width of a date, as GNU does.
+
 ## [0.5.19] - 2026-11-29
 
 ### Fixed

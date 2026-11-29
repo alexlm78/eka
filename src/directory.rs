@@ -76,7 +76,17 @@ pub fn read_directory(
             FileEntry::with_name(entry.path(), entry.file_name(), args.dereference())
         };
         match built {
-            Ok(fe) => file_entries.push(fe),
+            Ok(fe) => {
+                if fe.unreadable {
+                    // -L could not follow the link: say so, keep it listed
+                    let why = fs::metadata(&fe.path)
+                        .err()
+                        .map_or_else(|| "unknown error".to_owned(), |e| io_message(&e));
+                    eprintln!("eka: cannot access {}: {why}", shown(&fe.path));
+                    *had_error = true;
+                }
+                file_entries.push(fe);
+            }
             Err(e) => {
                 eprintln!(
                     "eka: cannot access {}: {}",
@@ -131,7 +141,10 @@ pub fn needs_metadata(args: &Args) -> bool {
     args.is_long()
         || args.size
         || args.indicator() == crate::cli::IndicatorStyle::Classify // `*` needs the executable bit
-        || args.dereference()
+        // -L needs the type of what a link points to only to mark it or to
+        // recurse; a plain `ls -L` never stats, so it reports no broken link
+        || (args.dereference()
+            && (args.recursive || args.indicator() != crate::cli::IndicatorStyle::None))
         || color // executables are colored by mode, broken links need the target
         || args.group_directories_first // a symlink to a directory groups as a directory
         || matches!(args.sort_field(), SortField::Size | SortField::Time)
@@ -376,6 +389,7 @@ mod tests {
             blocks: 0,
             links_to_dir: false,
             target_type: None,
+            unreadable: false,
         }
     }
 
@@ -760,6 +774,11 @@ mod tests {
             sort: Some(SortField::Extension),
             ..Default::default()
         })));
+        // GNU ls -L alone never stats, so it reports no broken link
+        assert!(!needs_metadata(&no_color(Args {
+            deref_all: true,
+            ..Default::default()
+        })));
         // anything that prints or orders by size, time, mode or owner needs a stat
         for args in [
             Args {
@@ -780,6 +799,12 @@ mod tests {
             },
             Args {
                 deref_all: true,
+                classify: true,
+                ..Default::default()
+            },
+            Args {
+                deref_all: true,
+                recursive: true,
                 ..Default::default()
             },
             Args {

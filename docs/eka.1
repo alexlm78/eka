@@ -154,7 +154,7 @@ Like \fB\-l \-\-time\-style=full\-iso\fR.
 .SS "Symbolic links"
 .TP
 \fB\-L\fR, \fB\-\-dereference\fR
-For a symbolic link, show information for the file it references. A broken link is still shown as a link.
+For a symbolic link, show information for the file it references. A link that cannot be followed is reported (\fBcannot access\fR, exit status 1 for a listed entry, 2 for a command\-line operand, which is then not listed). In a listing it stays, with \fB?\fR where the long format would show its data. Without \fB\-F\fR, \fB\-R\fR, color or a sort that needs the file, \fB\-L\fR does not look at the files and reports nothing, as GNU \fBls\fR.
 .TP
 \fB\-H\fR, \fB\-\-dereference\-command\-line\fR
 Follow symbolic links named on the command line.

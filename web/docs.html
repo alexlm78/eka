@@ -114,7 +114,7 @@
     <tr><td><code>-F</code>, <code>--classify</code></td><td>Append an indicator: <code>/</code> directory, <code>*</code> executable, <code>@</code> symlink, <code>|</code> fifo, <code>=</code> socket</td></tr>
     <tr><td><code>--file-type</code></td><td>Like <code>-F</code>, without <code>*</code></td></tr>
     <tr><td><code>-p</code>, <code>--indicator-style=STYLE</code></td><td><code>none</code>, <code>slash</code> (<code>-p</code>), <code>file-type</code> or <code>classify</code> (<code>-F</code>)</td></tr>
-    <tr><td><code>-L</code>, <code>--dereference</code></td><td>Show information for the file a symlink points to</td></tr>
+    <tr><td><code>-L</code>, <code>--dereference</code></td><td>Show information for the file a symlink points to. A link that cannot be followed is reported (exit 1; 2 for an operand, which is not listed) and shows <code>?</code> in the long format</td></tr>
     <tr><td><code>-H</code>, <code>--dereference-command-line</code></td><td>Follow symlinks named on the command line</td></tr>
     <tr><td><code>-P</code></td><td>Never follow symlinks (default); overrides <code>-H</code> and <code>-L</code></td></tr>
     </tbody>

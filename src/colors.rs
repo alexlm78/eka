@@ -443,6 +443,7 @@ mod tests {
             blocks: 0,
             links_to_dir: false,
             target_type: None,
+            unreadable: false,
         }
     }
 
