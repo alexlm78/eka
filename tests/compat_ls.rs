@@ -67,7 +67,12 @@ fn assert_same_columns(f: &Fixture, cases: &[&[&str]]) {
     let mut diffs = Vec::new();
     for args in cases {
         let theirs = sys_ls(f, args);
-        if eka(f, args).stdout == theirs.stdout {
+        let theirs_out = if args.iter().any(|a| a.starts_with("--hyperlink")) {
+            st_terminated(&theirs.stdout)
+        } else {
+            theirs.stdout.clone()
+        };
+        if eka(f, args).stdout == theirs_out {
             continue;
         }
         let mut narrower: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
@@ -78,13 +83,13 @@ fn assert_same_columns(f: &Fixture, cases: &[&[&str]]) {
             narrower[i + 1] = (width - 1).to_string();
         }
         let refs: Vec<&str> = narrower.iter().map(String::as_str).collect();
-        if eka(f, &refs).stdout == theirs.stdout {
+        if eka(f, &refs).stdout == theirs_out {
             continue;
         }
         diffs.push(format!(
             "{args:?}\n  eka: {:?}\n  ls:  {:?}",
             text(&eka(f, args).stdout),
-            text(&theirs.stdout)
+            text(&theirs_out)
         ));
     }
     assert!(
