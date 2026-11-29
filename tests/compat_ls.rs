@@ -10,16 +10,36 @@ mod common;
 
 use common::*;
 
+/// GNU ls before 9.8 ends an OSC 8 hyperlink with BEL and newer ones with the
+/// standard ST (`ESC \`), which is what eka writes. Turns the old form into
+/// the new one so both can be compared. Names here never hold a raw BEL.
+fn st_terminated(out: &[u8]) -> Vec<u8> {
+    let mut fixed = Vec::with_capacity(out.len());
+    for &byte in out {
+        if byte == 0x07 {
+            fixed.extend_from_slice(b"\x1b\\");
+        } else {
+            fixed.push(byte);
+        }
+    }
+    fixed
+}
+
 /// Runs both programs on every argument list and reports every difference
 fn assert_same(f: &Fixture, cases: &[&[&str]]) {
     let mut diffs = Vec::new();
     for args in cases {
         let (mine, theirs) = (eka(f, args), sys_ls(f, args));
-        if mine.stdout != theirs.stdout {
+        let theirs_out = if args.iter().any(|a| a.starts_with("--hyperlink")) {
+            st_terminated(&theirs.stdout)
+        } else {
+            theirs.stdout.clone()
+        };
+        if mine.stdout != theirs_out {
             diffs.push(format!(
                 "{args:?}\n  eka: {:?}\n  ls:  {:?}",
                 text(&mine.stdout),
-                text(&theirs.stdout)
+                text(&theirs_out)
             ));
         }
         if mine.status.success() != theirs.status.success() {
@@ -749,7 +769,11 @@ fn gnu_hyperlinks_encode_special_names_like_ls() {
     ];
     for args in cases {
         let (mine, theirs) = (eka_env(&f, args, &env), sys_ls_env(&f, args, &env));
-        assert_eq!(text(&mine.stdout), text(&theirs.stdout), "{args:?}");
+        assert_eq!(
+            text(&mine.stdout),
+            text(&st_terminated(&theirs.stdout)),
+            "{args:?}"
+        );
     }
 }
 
