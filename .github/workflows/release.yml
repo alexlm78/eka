@@ -48,7 +48,8 @@ jobs:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       - name: Format, lint and test
-        run: cargo fmt --all --check
+        run: |
+          cargo fmt --all --check
           cargo clippy --all-targets --locked -- -D warnings
           cargo test --locked
       - name: Check that the crate can be published
