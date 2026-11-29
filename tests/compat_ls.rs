@@ -64,15 +64,20 @@ fn assert_same(f: &Fixture, cases: &[&[&str]]) {
 /// rule. So the reference at width N may equal eka at width N or at N - 1.
 /// Nothing else is allowed to differ.
 fn assert_same_columns(f: &Fixture, cases: &[&[&str]]) {
+    assert_same_columns_env(f, cases, &[]);
+}
+
+/// `assert_same_columns` with extra environment variables for both programs
+fn assert_same_columns_env(f: &Fixture, cases: &[&[&str]], env: &[(&str, &str)]) {
     let mut diffs = Vec::new();
     for args in cases {
-        let theirs = sys_ls(f, args);
+        let theirs = sys_ls_env(f, args, env);
         let theirs_out = if args.iter().any(|a| a.starts_with("--hyperlink")) {
             st_terminated(&theirs.stdout)
         } else {
             theirs.stdout.clone()
         };
-        if eka(f, args).stdout == theirs_out {
+        if eka_env(f, args, env).stdout == theirs_out {
             continue;
         }
         let mut narrower: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
@@ -83,12 +88,12 @@ fn assert_same_columns(f: &Fixture, cases: &[&[&str]]) {
             narrower[i + 1] = (width - 1).to_string();
         }
         let refs: Vec<&str> = narrower.iter().map(String::as_str).collect();
-        if eka(f, &refs).stdout == theirs_out {
+        if eka_env(f, &refs, env).stdout == theirs_out {
             continue;
         }
         diffs.push(format!(
             "{args:?}\n  eka: {:?}\n  ls:  {:?}",
-            text(&eka(f, args).stdout),
+            text(&eka_env(f, args, env).stdout),
             text(&theirs_out)
         ));
     }
@@ -830,10 +835,7 @@ fn gnu_columns_use_the_display_width_of_wide_and_combining_characters() {
     if ls_accepts("--sort=width") {
         cases.push(&["-1", "--sort=width"]);
     }
-    for args in cases {
-        let (mine, theirs) = (eka_env(&f, args, &env), sys_ls_env(&f, args, &env));
-        assert_eq!(text(&mine.stdout), text(&theirs.stdout), "{args:?}");
-    }
+    assert_same_columns_env(&f, &cases, &env);
 }
 
 #[test]
