@@ -591,9 +591,7 @@ fn gnu_link_target_colors_match() {
         let (mine, theirs) = (eka_env(&f, &args, &env), sys_ls_env(&f, &args, &env));
         // GNU resets the color (`ESC[0m`) before the first colored name of a
         // listing; the reset changes nothing on screen and eka omits it
-        let strip = |out: &std::process::Output| {
-            text(&st_terminated(&out.stdout)).replace("\x1b[0m\x1b[", "\x1b[")
-        };
+        let strip = |out: &std::process::Output| text(&out.stdout).replace("\x1b[0m\x1b[", "\x1b[");
         assert_eq!(strip(&mine), strip(&theirs), "LS_COLORS={ls_colors}");
     }
 }
@@ -739,7 +737,9 @@ fn gnu_hyperlinks_match() {
         "link-ok",
         "link-broken",
     ];
-    let strip = |out: &std::process::Output| text(&out.stdout).replace("\x1b[0m\x1b[", "\x1b[");
+    let strip = |out: &std::process::Output| {
+        text(&st_terminated(&out.stdout)).replace("\x1b[0m\x1b[", "\x1b[")
+    };
     let (mine, theirs) = (eka_env(&f, &args, &env), sys_ls_env(&f, &args, &env));
     assert_eq!(strip(&mine), strip(&theirs));
 }
