@@ -923,8 +923,10 @@ fn gnu_c_locale_escapes_names_above_ascii() {
                 "{locale} {args:?}"
             );
         }
-        // the bytes above ASCII have no width, so the columns pack tightly
-        assert_same_columns_env(&f, &[&["-C", "-w", "30"], &["-x", "-w", "30"]], &env);
+        // The bytes above ASCII have no width, which shows in the padding. The
+        // line is wide enough for one row: GNU before 9.8 gives every column,
+        // the last too, at least 3 cells, and splits the row at 30.
+        assert_same_columns_env(&f, &[&["-C", "-w", "200"], &["-x", "-w", "200"]], &env);
     }
 }
 
