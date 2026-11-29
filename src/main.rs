@@ -7,6 +7,7 @@ mod colors;
 mod directory;
 mod formatter;
 mod glob;
+mod hyperlink;
 mod layout;
 mod quoting;
 mod types;

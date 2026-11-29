@@ -5,6 +5,30 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.17] - 2026-11-28
+
+### Added
+
+- `--author` prints the author in the long format, after the group. It is the
+  owner, as on Linux and macOS.
+- `--sort=width` sorts by the printed width of the name, with its quotes,
+  narrowest first; ties go by name.
+- `--zero` ends every line with a NUL. It also lists one name per line on a
+  terminal, prints names as they are and shows control characters (a newline
+  too); a later format, quoting or `-q` option wins. The `total` line ends
+  with a NUL as well, and headings and the blank line between directories keep
+  their newlines.
+- `--hyperlink[=WHEN]` makes each name an OSC 8 `file://HOST/PATH` link, with
+  symlinks resolved. The target of a link in `-l` and the headings of `-R` are
+  links too. `WHEN` is `always`, `auto` or `never`, with the GNU aliases.
+- eka depends on the `gethostname` crate for the host name in the links
+  (the program itself still has no `unsafe` code).
+
+### Fixed
+
+- With `-lF`, the target of a link is classified like GNU does
+  (`link -> dir/`).
+
 ## [0.5.15] - 2026-11-28
 
 ### Added

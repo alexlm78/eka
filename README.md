@@ -6,7 +6,7 @@ Eka is a drop-in replacement for the GNU/POSIX `ls` command, written in Rust. It
 
 ## Features
 
-- **GNU-compatible flags and output**: `-1 -C -x -m -w -a -A -B -d -F -p -h -i -s -k -l -n -g -o -G -L -H -P -R -r -S -t -u -c -v -X -U -I --hide --group-directories-first --sort --time --time-style --full-time --block-size --color -N -b -Q -q --show-control-chars --quoting-style`
+- **GNU-compatible flags and output**: `-1 -C -x -m -w -a -A -B -d -F -p -h -i -s -k -l -n -g -o -G -L -H -P -R -r -S -t -u -c -v -X -U -I --hide --group-directories-first --sort --time --time-style --full-time --block-size --color --hyperlink --author --zero -N -b -Q -q --show-control-chars --quoting-style`
 - **Columns**: multi-column output on terminals (`-C`, `-x`, `-m`, `-w`), one entry per line when piped
 - **Real owner and group names**, cached per run, with numeric fallback
 - **Correct long format**: no header row, columns sized to fit, `total` in 1 KiB blocks, `Mon DD HH:MM` for recent files and `Mon DD  YYYY` for older ones
@@ -141,7 +141,7 @@ When several paths are given, files are listed first, then each directory under 
 | `-X` | Sort by extension, then name |
 | `-U` | Do not sort; list in directory order |
 | `-r`, `--reverse` | Reverse the sort order |
-| `--sort=WORD` | `name` (default), `none`, `size`, `time`, `version`, `extension` |
+| `--sort=WORD` | `name` (default), `none`, `size`, `time`, `version`, `extension`, `width` (the printed width of the name, with its quotes, narrowest first) |
 | `--group-directories-first` | List directories (and symlinks to directories) before other entries, whatever the sort or `-r` |
 | `-I`, `--ignore=PATTERN` | Do not list entries matching the shell `PATTERN`; repeatable, applies even with `-a` |
 | `--hide=PATTERN` | Like `-I`, but `-a` and `-A` override it |
@@ -159,6 +159,9 @@ When several paths are given, files are listed first, then each directory under 
 | `--show-control-chars` | Print unprintable characters as they are (the default when output is not a terminal) |
 | `--quoting-style=WORD` | `literal`, `shell`, `shell-always`, `shell-escape`, `shell-escape-always`, `c`, `escape`, `locale` or `clocale` |
 | `--color[=WHEN]` | `always`, `auto` (default) or `never`; plain `--color` means `always` |
+| `--hyperlink[=WHEN]` | Make each name an OSC 8 hyperlink to its file (`file://HOST/PATH`, symlinks resolved). `WHEN` is `always` (`yes`, `force`), `auto` (`tty`, `if-tty`) or `never` (`no`, `none`); plain `--hyperlink` means `always` |
+| `--author` | With `-l`, print the author of each file after the group (on Linux and macOS it is the owner) |
+| `--zero` | End each line with a NUL instead of a newline, list one name per line, print names as they are and show control characters (`-N`, `--show-control-chars`); a later format or quoting option wins |
 | `--help` | Print help |
 | `--completions=SHELL` | Print the completion script for `bash`, `zsh`, `fish`, `elvish` or `powershell` and exit |
 | `-V`, `--version` | Print the version |
@@ -231,7 +234,7 @@ Eka is faster than the others on large flat listings and ties GNU ls on recursio
 - **Sort order:** in the `C` locale names compare bytewise, like GNU `ls`. In other locales eka approximates the GNU order: case and accents are ignored first, then accents and case (lowercase first) break ties. It matches GNU `ls` on Latin-script names, ASCII punctuation, digits and accented Latin-1 letters (checked against 300 random names). On Linux the order follows glibc (checked against 900 names with random symbols: 3 pairs that differ only in punctuation and accents or case sort differently). Other scripts and language-specific rules (such as Spanish `ch` or German `ß`) sort by code point.
 
 - **`-U` and `-f`:** GNU lists `.` and `..` at the position where `readdir` returns them. Rust's `read_dir` hides that position, so eka prints them first. The comparison tests leave `-Sf` out for this reason.
-- Not implemented yet: `--author`, `-D`, `-Z`.
+- Not implemented yet: `-D`, `-Z`.
 - **Quoting in the `C` locale:** in a locale whose character set is not UTF-8, GNU treats every non-ASCII character as unprintable and escapes it (`"caf\303\251"` with `-Q`). Eka always prints printable characters as they are.
 - With `--quoting-style=shell`, a name whose only special character is a control character is quoted by eka and left bare by GNU.
 - Bidirectional overrides (such as U+202E) are always treated as unprintable. GNU decides by locale, and in a UTF-8 locale it prints them as they are.
@@ -260,6 +263,7 @@ eka/
     ├── glob.rs           # Shell pattern matcher for -I and --hide
     ├── quoting.rs        # Name quoting and escaping (-b -Q -q --quoting-style)
     ├── colors.rs         # Palette, LS_COLORS parsing, color decision
+    ├── hyperlink.rs      # OSC 8 hyperlinks (--hyperlink)
     └── types.rs          # FileEntry (lstat based) and file type model
 ```
 

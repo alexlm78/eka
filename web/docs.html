@@ -130,7 +130,7 @@
     <tr><td><code>-X</code></td><td>Sort by extension, then name</td></tr>
     <tr><td><code>-U</code></td><td>Do not sort; list in directory order</td></tr>
     <tr><td><code>-r</code>, <code>--reverse</code></td><td>Reverse the sort order</td></tr>
-    <tr><td><code>--sort=WORD</code></td><td><code>name</code> (default), <code>none</code>, <code>size</code>, <code>time</code>, <code>version</code>, <code>extension</code></td></tr>
+    <tr><td><code>--sort=WORD</code></td><td><code>name</code> (default), <code>none</code>, <code>size</code>, <code>time</code>, <code>version</code>, <code>extension</code>, <code>width</code> (printed width, narrowest first)</td></tr>
     <tr><td><code>--group-directories-first</code></td><td>List directories (and symlinks to directories) first, whatever the sort or <code>-r</code></td></tr>
     <tr><td><code>-u</code></td><td>Use access time. With <code>-lt</code> sort by it and show it; with <code>-l</code> show it and sort by name; otherwise sort by it</td></tr>
     <tr><td><code>-c</code></td><td>Use status-change (ctime) time. Same rules as <code>-u</code></td></tr>
@@ -158,6 +158,9 @@
     <thead><tr><th>Option</th><th>Description</th></tr></thead>
     <tbody>
     <tr><td><code>--color[=WHEN]</code></td><td><code>always</code>, <code>auto</code> (default) or <code>never</code>; plain <code>--color</code> means <code>always</code></td></tr>
+    <tr><td><code>--hyperlink[=WHEN]</code></td><td>Make each name an OSC 8 hyperlink to its file (<code>file://HOST/PATH</code>, symlinks resolved). <code>WHEN</code> is <code>always</code> (<code>yes</code>, <code>force</code>), <code>auto</code> (<code>tty</code>, <code>if-tty</code>) or <code>never</code> (<code>no</code>, <code>none</code>); plain <code>--hyperlink</code> means <code>always</code></td></tr>
+    <tr><td><code>--author</code></td><td>With <code>-l</code>, print the author of each file after the group (the owner on Linux and macOS)</td></tr>
+    <tr><td><code>--zero</code></td><td>End each line with a NUL, list one name per line, print names as they are and show control characters; a later format or quoting option wins</td></tr>
     <tr><td><code>--completions=SHELL</code></td><td>Print the completion script for <code>bash</code>, <code>zsh</code>, <code>fish</code>, <code>elvish</code> or <code>powershell</code> and exit</td></tr>
     <tr><td><code>--help</code></td><td>Print help</td></tr>
     <tr><td><code>-V</code>, <code>--version</code></td><td>Print the version</td></tr>
@@ -268,7 +271,7 @@
 <section id="differences">
   <h2>Known differences from GNU ls</h2>
   <ul class="plain">
-    <li><b>Not implemented yet:</b> <code>--author</code>, <code>-D</code>, <code>-Z</code>.</li>
+    <li><b>Not implemented yet:</b> <code>-D</code>, <code>-Z</code>.</li>
     <li><b>Sort order:</b> eka approximates GNU collation. It matches GNU <code>ls</code> on Latin-script names, ASCII punctuation, digits and accented Latin-1 letters. On Linux it follows glibc; in a 900-name random-symbol test, 3 pairs differing only in punctuation and accents or case sort differently. Other scripts and language rules (Spanish <code>ch</code>, German <code>ß</code>) sort by code point.</li>
     <li><b>Newlines in names:</b> with <code>--quoting-style=literal</code> or <code>shell</code> (and <code>-N</code>) eka prints <code>?</code>. GNU coreutils 9.4 prints it raw; newer versions print <code>?</code>.</li>
     <li><b>Column fit:</b> eka lets columns fill the width exactly (<code>total &lt;= width</code>), like recent coreutils. Ubuntu's 9.4 needs <code>total &lt; width</code>.</li>

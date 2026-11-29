@@ -572,6 +572,188 @@ fn gnu_link_target_colors_match() {
 }
 
 #[test]
+fn gnu_long_format_classifies_link_targets() {
+    need_gnu!();
+    assert_same(
+        &standard_tree(),
+        &[
+            &["-lF", "link-dir", "link-ok", "link-broken"],
+            &["-l", "--file-type", "link-dir", "link-ok", "link-broken"],
+            &["-lp", "link-dir", "link-ok"],
+            &["-l", "--indicator-style=slash", "link-dir", "link-ok"],
+            &["-lF"],
+        ],
+    );
+}
+
+#[test]
+fn gnu_author_matches() {
+    need_gnu!();
+    assert_same(
+        &standard_tree(),
+        &[
+            &["-l", "--author"],
+            &["-lo", "--author"],
+            &["-lg", "--author"],
+            &["-log", "--author"],
+            &["-lG", "--author"],
+            &["-ln", "--author"],
+            &["-1", "--author"],
+            &["-lhs", "--author"],
+        ],
+    );
+}
+
+#[test]
+fn gnu_sort_width_matches() {
+    need_gnu!();
+    assert_same(
+        &standard_tree(),
+        &[
+            &["-1", "--sort=width"],
+            &["-1r", "--sort=width"],
+            &["-1a", "--sort=width"],
+            &["-l", "--sort=width"],
+            &["-1Q", "--sort=width"],
+            &["-1", "--sort=width", "--quoting-style=shell-always"],
+            &["-1", "--sort=width", "--quoting-style=shell"],
+            &["-1S", "--sort=width"],
+            &["-1", "--sort=width", "-S"],
+            &["-1", "--sort=wid"],
+            &["-m", "--sort=width"],
+        ],
+    );
+}
+
+#[test]
+fn gnu_zero_matches() {
+    need_gnu!();
+    let f = standard_tree();
+    assert_same(
+        &f,
+        &[
+            &["--zero"],
+            &["--zero", "-1"],
+            &["--zero", "-l"],
+            &["--zero", "-lh", "-s"],
+            &["--zero", "-m"],
+            &["--zero", "-R"],
+            &["--zero", "-lR"],
+            &["--zero", "-sR"],
+            &["--zero", "-F"],
+            &["--zero", "-d", "."],
+            &["--zero", "a1", "a2"],
+            &["--zero", "sub", "empty-dir"],
+            &["--zero", "-Q"],
+            &["-Q", "--zero"],
+            &["--zero", "-b"],
+            &["--zero", "-q"],
+            &["-q", "--zero"],
+            &["--zero", "--quoting-style=shell"],
+            &["--quoting-style=shell", "--zero"],
+        ],
+    );
+    assert_same_columns(
+        &f,
+        &[
+            &["--zero", "-C"],
+            &["--zero", "-x"],
+            &["--zero", "-C", "-w", "30"],
+            &["--zero", "-x", "-w", "30"],
+        ],
+    );
+}
+
+#[test]
+fn gnu_zero_prints_a_newline_in_a_name_as_it_is() {
+    need_gnu!();
+    let f = Fixture::new();
+    f.file("two\nlines", 1, day(1));
+    f.file("tab\tname", 1, day(1));
+    f.file("plain", 1, day(1));
+    assert_same(&f, &[&["--zero"], &["--zero", "-l"], &["--zero", "-q"]]);
+}
+
+#[test]
+fn gnu_hyperlinks_match() {
+    need_gnu!();
+    let f = standard_tree();
+    assert_same(
+        &f,
+        &[
+            &["--hyperlink=always", "-1"],
+            &["--hyperlink", "-1"],
+            &["--hyperlink=yes", "-1"],
+            &["--hyperlink=force", "-1"],
+            &["--hyperlink=auto", "-1"],
+            &["--hyperlink=tty", "-1"],
+            &["--hyperlink=never", "-1"],
+            &["--hyperlink=none", "-1"],
+            &["--hyperlink=always", "-l"],
+            &["--hyperlink=always", "-lF"],
+            &["--hyperlink=always", "-R"],
+            &["--hyperlink=always", "-Q", "-1"],
+            &["--hyperlink=always", "-m"],
+            &["--hyperlink=always", "-d", "."],
+            &["--hyperlink=always", "-1", "sub", "link-dir", "a1"],
+            &["--hyperlink=always", "-lL", "link-ok"],
+            &["--hyperlink=always", "-lR", "sub"],
+            &["--hyperlink=always", "-1", "--zero"],
+        ],
+    );
+    assert_same_columns(&f, &[&["--hyperlink=always", "-C", "-w", "40"]]);
+    // Hyperlinks go inside the color escapes (GNU also emits a reset before
+    // the first colored name, which eka omits)
+    let env = [("LS_COLORS", "di=34:ln=36:or=31")];
+    let args = [
+        "--hyperlink=always",
+        "--color=always",
+        "-l",
+        "link-ok",
+        "link-broken",
+    ];
+    let strip = |out: &std::process::Output| text(&out.stdout).replace("\x1b[0m\x1b[", "\x1b[");
+    let (mine, theirs) = (eka_env(&f, &args, &env), sys_ls_env(&f, &args, &env));
+    assert_eq!(strip(&mine), strip(&theirs));
+}
+
+#[test]
+fn gnu_hyperlinks_encode_special_names_like_ls() {
+    need_gnu!();
+    let f = Fixture::new();
+    for name in [
+        "a b",
+        "a:b",
+        "a,b",
+        "a+b",
+        "a@b",
+        "a%b",
+        "a'b",
+        "a~b",
+        "a#b",
+        "a&b",
+        "a=b",
+        "a(b",
+        "x_y-z",
+        "caf\u{e9}",
+        "t\tn",
+    ] {
+        f.file(name, 1, day(1));
+    }
+    f.link("nowhere", "broken");
+    // A UTF-8 locale, where GNU does not escape the accented letter
+    let env = [("LC_ALL", "C.UTF-8")];
+    let cases: [&[&str]; 2] = [
+        &["--hyperlink=always", "-1b"],
+        &["--hyperlink=always", "-l", "-b"],
+    ];
+    for args in cases {
+        let (mine, theirs) = (eka_env(&f, args, &env), sys_ls_env(&f, args, &env));
+        assert_eq!(text(&mine.stdout), text(&theirs.stdout), "{args:?}");
+    }
+}
+
+#[test]
 fn gnu_format_and_indicator_options_match() {
     need_ls!();
     if !system_ls_is_gnu() {

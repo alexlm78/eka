@@ -1,7 +1,8 @@
 use crate::cli::{Args, SortField};
 use crate::collate;
+use crate::formatter::name_width;
 use crate::glob;
-use crate::quoting::quote_for_message;
+use crate::quoting::{Quoter, quote_for_message};
 use crate::types::FileEntry;
 use std::cmp::Ordering;
 use std::ffi::OsString;
@@ -134,6 +135,8 @@ pub fn needs_metadata(args: &Args) -> bool {
         || color // executables are colored by mode, broken links need the target
         || args.group_directories_first // a symlink to a directory groups as a directory
         || matches!(args.sort_field(), SortField::Size | SortField::Time)
+        // a link needs the path of every entry, which the quick read drops
+        || args.hyperlink.is_some_and(|when| when != crate::cli::HyperlinkWhen::Never)
 }
 
 /// A directory on the path from the listing root, for cycle detection
@@ -249,8 +252,15 @@ pub fn sort_entries_with(entries: &mut [FileEntry], args: &Args, collate: bool) 
             SortField::Extension => {
                 entries.sort_by_cached_key(|e| (collate::key(extension(e)), name(e)));
             }
+            SortField::Width => {
+                let width = width_of(args);
+                entries.sort_by_cached_key(|e| (width(e), name(e)));
+            }
             _ => entries.sort_by_cached_key(name),
         }
+    } else if field == SortField::Width {
+        let width = width_of(args);
+        entries.sort_by_cached_key(|e| (width(e), e.name.as_bytes().to_vec()));
     } else if field != SortField::None {
         entries.sort_by(|a, b| {
             let by_name = || a.name.as_bytes().cmp(b.name.as_bytes());
@@ -260,6 +270,7 @@ pub fn sort_entries_with(entries: &mut [FileEntry], args: &Args, collate: bool) 
                 SortField::Time => b.time(time).cmp(&a.time(time)).then_with(by_name),
                 SortField::Extension => extension(a).cmp(extension(b)).then_with(by_name),
                 SortField::Version => version_cmp(a.name.as_bytes(), b.name.as_bytes()),
+                SortField::Width => unreachable!("sorted by cached key above"),
             }
         });
     }
@@ -269,6 +280,16 @@ pub fn sort_entries_with(entries: &mut [FileEntry], args: &Args, collate: bool) 
     if args.group_directories_first {
         entries.sort_by_key(|entry| !(entry.file_type.is_dir() || entry.links_to_dir));
     }
+}
+
+/// Display width of a name as it is printed, with its quotes (`--sort=width`)
+fn width_of(args: &Args) -> impl Fn(&FileEntry) -> usize {
+    use std::io::IsTerminal;
+    let tty = std::io::stdout().is_terminal();
+    let quoter = Quoter::new(args.quoting_style(tty), args.hide_control(tty))
+        .with_utf8(crate::quoting::locale_is_utf8())
+        .with_zero(args.zero);
+    move |e| name_width(&quoter.quote(e.name.as_bytes()))
 }
 
 /// Compares names using runs of ASCII digits as version numbers.

@@ -1,7 +1,9 @@
 use crate::cli::ColorWhen;
+use crate::hyperlink::Hyperlinker;
 use crate::types::{FileEntry, FileType};
 use std::io::{self, IsTerminal, Write};
 use std::os::unix::ffi::OsStrExt;
+use std::path::Path;
 
 /// SGR codes per file type, plus `*.ext` overrides (as in LS_COLORS).
 /// An empty code means "no coloring".
@@ -250,11 +252,21 @@ pub fn color_enabled(when: Option<ColorWhen>) -> bool {
 /// Writes file names, colored when a palette is present
 pub struct Painter {
     palette: Option<Palette>,
+    links: Option<Hyperlinker>,
 }
 
 impl Painter {
     pub fn new(palette: Option<Palette>) -> Self {
-        Self { palette }
+        Self {
+            palette,
+            links: None,
+        }
+    }
+
+    /// Makes every name a hyperlink to its file (`--hyperlink`)
+    pub fn with_links(mut self, links: Option<Hyperlinker>) -> Self {
+        self.links = links;
+        self
     }
 
     /// Writes `shown` (the already quoted name), wrapped in the entry's
@@ -275,7 +287,17 @@ impl Painter {
                 _ => p.code_for(entry.file_type, name),
             }
         });
-        paint(out, code, shown)
+        paint(
+            out,
+            code,
+            self.links.as_ref().map(|l| (l, entry.path.as_path())),
+            shown,
+        )
+    }
+
+    /// Writes `shown` as a link to `path` without color (a directory heading)
+    pub fn write_link(&self, out: &mut impl Write, path: &Path, shown: &[u8]) -> io::Result<()> {
+        paint(out, "", self.links.as_ref().map(|l| (l, path)), shown)
     }
 
     /// Writes the quoted target of a link in `-l`, colored by the type of
@@ -291,18 +313,43 @@ impl Painter {
             .palette
             .as_ref()
             .map_or("", |p| p.code_for_target(entry.target_type, target));
-        paint(out, code, shown)
+        // A relative target is relative to the directory of the link
+        let path = entry
+            .path
+            .parent()
+            .unwrap_or(Path::new(""))
+            .join(std::ffi::OsStr::from_bytes(target));
+        paint(
+            out,
+            code,
+            self.links.as_ref().map(|l| (l, path.as_path())),
+            shown,
+        )
     }
 }
 
-fn paint(out: &mut impl Write, code: &str, shown: &[u8]) -> io::Result<()> {
-    if code.is_empty() {
-        out.write_all(shown)
-    } else {
+/// Writes `shown` in color `code`, inside a hyperlink when `link` is given
+fn paint(
+    out: &mut impl Write,
+    code: &str,
+    link: Option<(&Hyperlinker, &Path)>,
+    shown: &[u8],
+) -> io::Result<()> {
+    if !code.is_empty() {
         write!(out, "\x1b[{}m", code)?;
-        out.write_all(shown)?;
-        out.write_all(b"\x1b[0m")
     }
+    match link {
+        Some((links, path)) => {
+            links.open(out, path)?;
+            out.write_all(shown)?;
+            links.close(out)?;
+        }
+        None => out.write_all(shown)?,
+    }
+    if !code.is_empty() {
+        out.write_all(b"\x1b[0m")?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

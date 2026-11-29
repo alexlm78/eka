@@ -43,8 +43,10 @@ none\:"Directory order, no sorting"
 size\:"Sort by file size, largest first"
 time\:"Sort by time, newest first"
 extension\:"Sort by extension"
-version\:"Sort by version number in names"))' \
+version\:"Sort by version number in names"
+width\:"Sort by the display width of the name, narrowest first"))' \
 '--color=[Colorize the output]::WHEN:(always auto never)' \
+'--hyperlink=[Link each name to its file with an OSC 8 hyperlink]::WHEN:(always auto never)' \
 '--help[Print help]' \
 '-f[Do not sort, and list all entries (same as -aU)]' \
 '-1[List one file per line]' \
@@ -105,6 +107,8 @@ version\:"Sort by version number in names"))' \
 '-L[When showing file information for a symbolic link, show the information for the file the link references]' \
 '--dereference[When showing file information for a symbolic link, show the information for the file the link references]' \
 '-P[Do not follow symbolic links (default; overrides -H and -L)]' \
+'--author[Print the author of each file in the long format (the owner)]' \
+'--zero[End each line with NUL, not newline, and list one name per line]' \
 '-V[Print version]' \
 '--version[Print version]' \
 '*::paths -- Files or directories to list:_files' \

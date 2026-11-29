@@ -65,7 +65,8 @@ In order of value:
 2. ~~Quoting: double quotes for names with an apostrophe in the shell styles,
    and the `locale` and `clocale` styles.~~ Done in 0.5.15. Left: escape
    every non-ASCII character in a locale that is not UTF-8, as GNU does.
-3. Small options: `--author`, `--sort=width`, `--zero`, `--hyperlink`.
+3. ~~Small options: `--author`, `--sort=width`, `--zero`, `--hyperlink`.~~ Done
+   in 0.5.17.
 4. Display width of wide (CJK) and combining characters in the column layouts.
 5. Timestamps: the six-month window, future dates, and the `locale` style in
    locales other than `C`.

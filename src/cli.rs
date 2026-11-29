@@ -103,6 +103,19 @@ pub enum SortField {
     Extension,
     /// Sort by version number in names
     Version,
+    /// Sort by the display width of the name, narrowest first
+    Width,
+}
+
+/// When names are links to their files (--hyperlink)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum HyperlinkWhen {
+    #[value(alias = "yes", alias = "force")]
+    Always,
+    #[value(alias = "tty", alias = "if-tty")]
+    Auto,
+    #[value(alias = "no", alias = "none")]
+    Never,
 }
 
 /// Which timestamp is shown (-l) and used for time sorting (-t)
@@ -520,6 +533,25 @@ pub struct Args {
     )]
     pub color: Option<ColorWhen>,
 
+    /// Print the author of each file in the long format (the owner)
+    #[arg(long = "author")]
+    pub author: bool,
+
+    /// End each line with NUL, not newline, and list one name per line
+    #[arg(long = "zero")]
+    pub zero: bool,
+
+    /// Link each name to its file with an OSC 8 hyperlink
+    #[arg(
+        long,
+        value_parser = PrefixParser::<HyperlinkWhen>::new(),
+        value_name = "WHEN",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "always"
+    )]
+    pub hyperlink: Option<HyperlinkWhen>,
+
     /// Files or directories to list
     #[arg(value_hint = ValueHint::AnyPath, default_value = ".")]
     pub paths: Vec<String>,
@@ -641,17 +673,19 @@ impl Args {
             };
         }
 
-        if let Some(id) = last(&["quote_name", "escape", "literal", "quoting_style"]) {
+        if let Some(id) = last(&["quote_name", "escape", "literal", "quoting_style", "zero"]) {
             self.quoting_style = match id {
                 "quote_name" => Some(QuotingStyle::C),
                 "escape" => Some(QuotingStyle::Escape),
-                "literal" => Some(QuotingStyle::Literal),
+                // --zero lists names as they are, like -N
+                "literal" | "zero" => Some(QuotingStyle::Literal),
                 _ => self.quoting_style,
             };
         }
 
-        if let Some(id) = last(&["hide_control_chars", "show_control_chars"]) {
-            self.show_control_chars = id == "show_control_chars";
+        if let Some(id) = last(&["hide_control_chars", "show_control_chars", "zero"]) {
+            // --zero also shows control characters, since names end at a NUL
+            self.show_control_chars = id != "hide_control_chars";
             self.hide_control_chars = !self.show_control_chars;
         }
 
@@ -757,6 +791,7 @@ impl Args {
             Layout::Columns
         } else if self.one_per_line
             || self.format == Some(FormatWord::SingleColumn)
+            || self.zero
             || !stdout_is_tty
         {
             Layout::Single
@@ -789,6 +824,20 @@ impl Args {
             stdout_is_tty,
             std::env::var("QUOTING_STYLE").ok().as_deref(),
         )
+    }
+
+    /// The byte that ends each listed line: NUL with --zero, else a newline
+    pub fn line_end(&self) -> u8 {
+        if self.zero { 0 } else { b'\n' }
+    }
+
+    /// Whether names are hyperlinks: --hyperlink, and on a terminal for `auto`
+    pub fn hyperlinks(&self, stdout_is_tty: bool) -> bool {
+        match self.hyperlink {
+            Some(HyperlinkWhen::Always) => true,
+            Some(HyperlinkWhen::Auto) => stdout_is_tty,
+            Some(HyperlinkWhen::Never) | None => false,
+        }
     }
 
     /// Whether unprintable characters print as `?` in the styles that show
@@ -982,6 +1031,64 @@ mod tests {
         assert!(parse(&["-H"]).dereference_cmdline() && !parse(&["-H"]).dereference());
         assert!(parse(&["-L"]).dereference() && parse(&["-L"]).dereference_cmdline());
         assert!(!parse(&["-LP"]).dereference());
+    }
+
+    #[test]
+    fn test_zero_ends_lines_and_resets_quoting() {
+        assert_eq!(parse(&[]).line_end(), b'\n');
+        assert_eq!(parse(&["--zero"]).line_end(), 0);
+        // one name per line on a terminal, unless a format is asked for
+        assert_eq!(parse(&["--zero"]).layout(true), Layout::Single);
+        assert_eq!(parse(&["--zero", "-C"]).layout(true), Layout::Columns);
+        // like -N, --zero wins over earlier quoting options and loses to later ones
+        let style = |args: &[&str]| parse(args).quoting_style(true);
+        assert_eq!(style(&["--zero"]), QuotingStyle::Literal);
+        assert_eq!(style(&["-Q", "--zero"]), QuotingStyle::Literal);
+        assert_eq!(style(&["--zero", "-Q"]), QuotingStyle::C);
+        assert_eq!(
+            style(&["--zero", "--quoting-style=shell"]),
+            QuotingStyle::Shell
+        );
+        // and it shows control characters unless -q comes after it
+        assert!(!parse(&["--zero"]).hide_control(true));
+        assert!(!parse(&["-q", "--zero"]).hide_control(true));
+        assert!(parse(&["--zero", "-q"]).hide_control(false));
+    }
+
+    #[test]
+    fn test_hyperlink_forms() {
+        for (arg, when) in [
+            ("--hyperlink", HyperlinkWhen::Always),
+            ("--hyperlink=always", HyperlinkWhen::Always),
+            ("--hyperlink=yes", HyperlinkWhen::Always),
+            ("--hyperlink=force", HyperlinkWhen::Always),
+            ("--hyperlink=auto", HyperlinkWhen::Auto),
+            ("--hyperlink=tty", HyperlinkWhen::Auto),
+            ("--hyperlink=if-tty", HyperlinkWhen::Auto),
+            ("--hyperlink=never", HyperlinkWhen::Never),
+            ("--hyperlink=no", HyperlinkWhen::Never),
+            ("--hyperlink=none", HyperlinkWhen::Never),
+        ] {
+            assert_eq!(parse(&[arg]).hyperlink, Some(when), "{arg}");
+        }
+        assert!(Args::from_args(["eka", "--hyperlink=bogus"]).is_err());
+        assert!(parse(&["--hyperlink"]).hyperlinks(false));
+        assert!(!parse(&["--hyperlink=auto"]).hyperlinks(false));
+        assert!(parse(&["--hyperlink=auto"]).hyperlinks(true));
+        assert!(!parse(&[]).hyperlinks(true));
+    }
+
+    #[test]
+    fn test_sort_width_and_author() {
+        assert_eq!(parse(&["--sort=width"]).sort_field(), SortField::Width);
+        assert_eq!(parse(&["--sort=wi"]).sort_field(), SortField::Width);
+        assert_eq!(parse(&["--sort=width", "-S"]).sort_field(), SortField::Size);
+        assert_eq!(
+            parse(&["-S", "--sort=width"]).sort_field(),
+            SortField::Width
+        );
+        assert!(parse(&["--author"]).author);
+        assert!(!parse(&[]).author);
     }
 
     #[test]

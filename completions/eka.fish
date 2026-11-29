@@ -38,8 +38,12 @@ none\t'Directory order, no sorting'
 size\t'Sort by file size, largest first'
 time\t'Sort by time, newest first'
 extension\t'Sort by extension'
-version\t'Sort by version number in names'"
+version\t'Sort by version number in names'
+width\t'Sort by the display width of the name, narrowest first'"
 complete -c eka -l color -d 'Colorize the output' -r -f -a "always\t''
+auto\t''
+never\t''"
+complete -c eka -l hyperlink -d 'Link each name to its file with an OSC 8 hyperlink' -r -f -a "always\t''
 auto\t''
 never\t''"
 complete -c eka -l help -d 'Print help'
@@ -83,4 +87,6 @@ complete -c eka -s i -l inode -d 'Print the index number of each file'
 complete -c eka -s H -l dereference-command-line -d 'Follow symbolic links listed on the command line'
 complete -c eka -s L -l dereference -d 'When showing file information for a symbolic link, show the information for the file the link references'
 complete -c eka -s P -d 'Do not follow symbolic links (default; overrides -H and -L)'
+complete -c eka -l author -d 'Print the author of each file in the long format (the owner)'
+complete -c eka -l zero -d 'End each line with NUL, not newline, and list one name per line'
 complete -c eka -s V -l version -d 'Print version'

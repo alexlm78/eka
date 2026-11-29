@@ -1303,3 +1303,86 @@ fn lscolors_paints_when_ls_colors_is_unset() {
     let out = ok(&eka_env(&f, &["-1", "-d", "sub"], &env));
     assert_eq!(out, "\x1b[36msub\x1b[0m\n");
 }
+
+#[test]
+fn zero_ends_every_line_with_a_nul() {
+    let f = flat_tree();
+    let short = eka_env(&f, &["--zero"], &[]).stdout;
+    assert_eq!(short, b"f_big\0f_mid\0f_mid2\0f_small\0");
+    let long = eka_env(&f, &["-l", "--zero"], &[]).stdout;
+    assert!(long.starts_with(b"total "), "{:?}", text(&long));
+    assert_eq!(long.iter().filter(|&&b| b == 0).count(), 5);
+    assert!(!long.contains(&b'\n'), "{:?}", text(&long));
+    // a newline in a name is safe then, and -q still hides it
+    let f = Fixture::new();
+    f.file("a\nb", 1, day(1));
+    assert_eq!(eka_env(&f, &["--zero"], &[]).stdout, b"a\nb\0");
+    assert_eq!(eka_env(&f, &["--zero", "-q"], &[]).stdout, b"a?b\0");
+}
+
+#[test]
+fn sort_width_orders_by_the_printed_width() {
+    let f = Fixture::new();
+    for name in ["ccc", "a", "bb", "aa", "dddd"] {
+        f.file(name, 1, day(1));
+    }
+    assert_eq!(
+        names(&f, &["--sort=width"]),
+        ["a", "aa", "bb", "ccc", "dddd"]
+    );
+    assert_eq!(
+        names(&f, &["--sort=width", "-r"]),
+        ["dddd", "ccc", "bb", "aa", "a"]
+    );
+    // the quotes and the space count, and ties go by name
+    f.file("a b", 1, day(1));
+    assert_eq!(
+        names(&f, &["--sort=width", "--quoting-style=c"]),
+        [
+            "\"a\"", "\"aa\"", "\"bb\"", "\"a b\"", "\"ccc\"", "\"dddd\""
+        ]
+    );
+}
+
+#[test]
+fn author_repeats_the_owner_after_the_group() {
+    let f = flat_tree();
+    let out = ok(&eka_env(&f, &["-l", "--author", "f_big"], &[]));
+    let fields: Vec<&str> = out.split_whitespace().collect();
+    // mode links owner group author size ...
+    assert_eq!(fields[2], fields[4], "{out}");
+    let out = ok(&eka_env(&f, &["-lo", "--author", "f_big"], &[]));
+    let fields: Vec<&str> = out.split_whitespace().collect();
+    assert_eq!(fields[2], fields[3], "{out}");
+    // without a long format there is nothing to add
+    assert_eq!(
+        names(&f, &["--author"]),
+        ["f_big", "f_mid", "f_mid2", "f_small"]
+    );
+}
+
+#[test]
+fn hyperlink_wraps_names_in_osc_8() {
+    let f = flat_tree();
+    let out = ok(&eka_env(&f, &["--hyperlink=always", "f_big"], &[]));
+    let root = std::fs::canonicalize(f.root()).unwrap();
+    assert!(out.starts_with("\x1b]8;;file://"), "{out:?}");
+    assert!(
+        out.ends_with(&format!(
+            "{}/f_big\x1b\\f_big\x1b]8;;\x1b\\\n",
+            root.display()
+        )),
+        "{out:?}"
+    );
+    // not on a pipe with auto, never with never
+    for when in ["auto", "never"] {
+        let out = ok(&eka_env(
+            &f,
+            &[&format!("--hyperlink={when}"), "f_big"],
+            &[],
+        ));
+        assert_eq!(out, "f_big\n");
+    }
+    let bad = eka_env(&f, &["--hyperlink=sometimes"], &[]);
+    assert!(!bad.status.success());
+}

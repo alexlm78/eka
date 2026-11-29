@@ -1,5 +1,6 @@
 use crate::cli::{Args, IndicatorStyle, Layout, TimeStyle};
 use crate::colors::{Painter, Palette, color_enabled};
+use crate::hyperlink::Hyperlinker;
 use crate::layout;
 use crate::quoting::Quoter;
 use crate::types::{FileEntry, FileType, device_numbers};
@@ -28,6 +29,8 @@ pub struct Formatter<'a> {
     tab_size: usize,
     /// Set per listing: some name is quoted, so unquoted ones get a leading space
     pad_unquoted: Cell<bool>,
+    /// Ends each listed line: a newline, or NUL with `--zero`
+    eol: u8,
 }
 
 impl<'a> Formatter<'a> {
@@ -42,16 +45,18 @@ impl<'a> Formatter<'a> {
         };
         Self {
             args,
-            painter: Painter::new(palette),
+            painter: Painter::new(palette).with_links(args.hyperlinks(tty).then(Hyperlinker::new)),
             now: SystemTime::now(),
             layout,
             width,
             users: UsersCache::new(),
             quoter: Quoter::new(args.quoting_style(tty), args.hide_control(tty))
-                .with_utf8(crate::quoting::locale_is_utf8()),
+                .with_utf8(crate::quoting::locale_is_utf8())
+                .with_zero(args.zero),
             // GNU ls drops the tabs when the width is unlimited
             tab_size: if width == 0 { 0 } else { args.tab_size() },
             pad_unquoted: Cell::new(false),
+            eol: args.line_end(),
         }
     }
 
@@ -71,7 +76,7 @@ impl<'a> Formatter<'a> {
             Layout::Single | Layout::Long => {
                 for entry in entries {
                     self.write_cell(out, entry, inode_w, size_w)?;
-                    out.write_all(b"\n")?;
+                    out.write_all(&[self.eol])?;
                 }
                 Ok(())
             }
@@ -106,7 +111,7 @@ impl<'a> Formatter<'a> {
                     start = next;
                 }
             }
-            out.write_all(b"\n")?;
+            out.write_all(&[self.eol])?;
         }
         Ok(())
     }
@@ -126,7 +131,8 @@ impl<'a> Formatter<'a> {
                     out.write_all(b", ")?;
                     pos += 2;
                 } else {
-                    out.write_all(b",\n")?;
+                    out.write_all(b",")?;
+                    out.write_all(&[self.eol])?;
                     pos = 0;
                 }
             }
@@ -134,7 +140,7 @@ impl<'a> Formatter<'a> {
             pos += w;
         }
         if !entries.is_empty() {
-            out.write_all(b"\n")?;
+            out.write_all(&[self.eol])?;
         }
         Ok(())
     }
@@ -197,7 +203,8 @@ impl<'a> Formatter<'a> {
 
     /// Writes a directory heading such as `src:` with the path quoted
     pub fn write_heading(&self, out: &mut impl Write, path: &std::path::Path) -> io::Result<()> {
-        out.write_all(&self.quoter.quote_heading(path.as_os_str().as_bytes()))?;
+        let shown = self.quoter.quote_heading(path.as_os_str().as_bytes());
+        self.painter.write_link(out, path, &shown)?;
         out.write_all(b":\n")
     }
 
@@ -250,6 +257,9 @@ impl<'a> Formatter<'a> {
             if !self.args.no_group_short && !self.args.no_group {
                 write_padded(out, &row.group, group_w)?;
             }
+            if self.args.author {
+                write_padded(out, &row.owner, owner_w)?;
+            }
             write!(out, " {:>size_w$} {} ", row.size, row.time)?;
             self.write_name(out, entry)?;
             if let Some(target) = &entry.symlink_target {
@@ -257,10 +267,20 @@ impl<'a> Formatter<'a> {
                 let raw = target.as_bytes();
                 self.painter
                     .write_target(out, entry, raw, &self.quoter.quote(raw))?;
+                // GNU also classifies the target of a link: `link -> dir/`
+                if let Some(kind) = entry.target_type {
+                    match self.args.indicator() {
+                        IndicatorStyle::Classify => out.write_all(kind.indicator().as_bytes())?,
+                        IndicatorStyle::FileType if kind.indicator() != "*" => {
+                            out.write_all(kind.indicator().as_bytes())?;
+                        }
+                        _ => {}
+                    }
+                }
             } else {
                 self.write_indicator(out, entry)?;
             }
-            out.write_all(b"\n")?;
+            out.write_all(&[self.eol])?;
         }
         Ok(())
     }
@@ -270,10 +290,11 @@ impl<'a> Formatter<'a> {
         let bytes: u64 = entries.iter().map(|e| e.blocks.saturating_mul(512)).sum();
         let blocks = bytes.div_ceil(self.display_block_size());
         if self.args.human() {
-            writeln!(out, "total {}", human_size(bytes, self.args.si))
+            write!(out, "total {}", human_size(bytes, self.args.si))?;
         } else {
-            writeln!(out, "total {}{}", blocks, self.block_suffix())
+            write!(out, "total {}{}", blocks, self.block_suffix())?;
         }
+        out.write_all(&[self.eol])
     }
 
     fn inode_width(&self, entries: &[FileEntry]) -> usize {
@@ -425,7 +446,7 @@ fn indent(out: &mut impl Write, mut from: usize, to: usize, tab_size: usize) -> 
 }
 
 /// Display columns of a name; invalid UTF-8 bytes count as one column each
-fn name_width(name: &[u8]) -> usize {
+pub fn name_width(name: &[u8]) -> usize {
     String::from_utf8_lossy(name).chars().count()
 }
 

@@ -120,6 +120,8 @@ pub struct Quoter {
     hide_control: bool,
     /// The locale's character set is UTF-8, which has curly quotes
     utf8: bool,
+    /// `--zero`: a newline cannot split an entry, so it is printed as it is
+    raw_newline: bool,
 }
 
 impl Quoter {
@@ -128,7 +130,14 @@ impl Quoter {
             style,
             hide_control,
             utf8: false,
+            raw_newline: false,
         }
+    }
+
+    /// With `--zero` entries end at a NUL, so a newline in a name is safe
+    pub fn with_zero(mut self, zero: bool) -> Self {
+        self.raw_newline = zero;
+        self
     }
 
     /// Tells the `locale` and `clocale` styles whether the locale is UTF-8
@@ -179,7 +188,8 @@ impl Quoter {
     /// as they are. A newline is always replaced, as in GNU ls: left alone it
     /// would split one entry across two lines.
     fn shows_raw(&self, piece: Piece) -> bool {
-        piece.is_printable() || (!self.hide_control && !matches!(piece, Piece::Ch('\n')))
+        piece.is_printable()
+            || (!self.hide_control && (self.raw_newline || !matches!(piece, Piece::Ch('\n'))))
     }
 
     fn literal(&self, name: &[u8]) -> Vec<u8> {
@@ -441,6 +451,18 @@ mod tests {
         // the locale styles quote every name, so nothing needs aligning
         let quoter = Quoter::new(QuotingStyle::Locale, false);
         assert!(!quoter.aligns() && !quoter.is_quoted(b"a b"));
+    }
+
+    #[test]
+    fn test_zero_prints_a_newline_as_it_is() {
+        let ql = |zero: bool, hide: bool| {
+            let quoter = Quoter::new(QuotingStyle::Literal, hide).with_zero(zero);
+            String::from_utf8_lossy(&quoter.quote(b"a\nb")).into_owned()
+        };
+        assert_eq!(ql(false, false), "a?b");
+        assert_eq!(ql(true, false), "a\nb");
+        // -q still hides it
+        assert_eq!(ql(true, true), "a?b");
     }
 
     #[test]
