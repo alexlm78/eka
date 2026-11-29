@@ -54,12 +54,13 @@ fn print_entries(
     out: &mut impl Write,
     fmt: &Formatter,
     entries: &[FileEntry],
+    also: &[FileEntry],
     args: &Args,
 ) -> io::Result<()> {
     if args.is_long() {
-        fmt.format_long(out, entries)
+        fmt.format_long_sized(out, entries, also)
     } else {
-        fmt.format_short(out, entries)
+        fmt.format_short_sized(out, entries, also)
     }
 }
 
@@ -123,7 +124,8 @@ fn run(out: &mut impl Write, args: &Args) -> io::Result<i32> {
 
     if !files.is_empty() {
         directory::sort_entries_with(&mut files, args, collate::enabled());
-        print_entries(out, &fmt, &files, args)?;
+        // The directories named beside the files widen their number columns
+        print_entries(out, &fmt, &files, &dirs, args)?;
         first = false;
     }
 
@@ -156,7 +158,7 @@ fn run(out: &mut impl Write, args: &Args) -> io::Result<i32> {
                     if args.is_long() || args.size {
                         fmt.write_total(out, &d.entries)?;
                     }
-                    print_entries(out, &fmt, &d.entries, args)?;
+                    print_entries(out, &fmt, &d.entries, &[], args)?;
                 }
             }
             Err(e) => {

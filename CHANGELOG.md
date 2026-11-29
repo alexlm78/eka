@@ -5,6 +5,17 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.23] - 2026-11-29
+
+### Fixed
+
+- With files and directories named on the command line, the files listed
+  first are now aligned with the widths of the directory operands too, as GNU
+  `ls` does: the link count, size, inode and block columns are as wide as the
+  widest of the files and of the directories named beside them. `ls -l small
+  dir` printed the file row narrower than GNU when `dir` had a bigger size or
+  more links. Inside each directory the widths are its own.
+
 ## [0.5.21] - 2026-11-29
 
 ### Fixed

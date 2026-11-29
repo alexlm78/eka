@@ -1448,3 +1448,26 @@ fn dereference_lists_a_link_it_cannot_follow_with_question_marks() {
     assert_eq!(marked.status.code(), Some(1));
     assert!(text(&marked.stdout).lines().any(|l| l == "broken@"));
 }
+
+#[test]
+fn files_beside_directory_operands_use_their_column_widths() {
+    let f = Fixture::new();
+    f.file("small", 3, day(1)).dir("many");
+    for i in 0..12 {
+        f.dir(&format!("many/s{i}"));
+    }
+    f.file("many/inner", 1, day(2));
+    let alone = ok(&eka_env(&f, &["-l", "small"], &[]));
+    let beside = ok(&eka_env(&f, &["-l", "small", "many"], &[]));
+    let row = beside.lines().next().unwrap();
+    // the directory has more links and a bigger size, so the file row is wider
+    assert!(row.len() > alone.trim_end().len(), "{row:?} vs {alone:?}");
+    assert!(row.ends_with(" small"), "{row:?}");
+    // inside the directory its own entries set the widths again
+    let inside = ok(&eka_env(&f, &["-l", "many"], &[]));
+    assert_eq!(
+        beside.split_once("many:\n").unwrap().1,
+        inside,
+        "{beside:?} vs {inside:?}"
+    );
+}

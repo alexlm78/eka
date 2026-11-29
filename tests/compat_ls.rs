@@ -876,6 +876,48 @@ fn gnu_time_window_and_future_dates_match() {
 }
 
 #[test]
+fn gnu_number_columns_include_the_directory_operands() {
+    need_gnu!();
+    let f = Fixture::new();
+    f.file("small", 3, day(1)).file("big", 123_456, day(2));
+    // a directory with many entries has a larger link count and size than the
+    // files listed beside it, and GNU widens the file rows for it
+    f.dir("many");
+    for i in 0..12 {
+        f.dir(&format!("many/s{i}"));
+    }
+    f.dir("few");
+    f.file("many/inner", 1, day(3)).file("few/inner", 1, day(3));
+    f.link("small", "link");
+    assert_same(
+        &f,
+        &[
+            &["-l", "small", "many"],
+            &["-l", "many", "small"],
+            &["-l", "small", "many", "few"],
+            &["-l", "small", "big", "many"],
+            &["-l", "link", "many"],
+            &["-lh", "small", "many"],
+            &["-li", "small", "many"],
+            &["-ls", "small", "many"],
+            &["-lsi", "big", "small", "many", "few"],
+            &["-s", "small", "many"],
+            &["-si", "small", "many"],
+            &["-sC", "-w", "40", "small", "big", "many"],
+            &["-lR", "small", "many"],
+            &["-lS", "small", "many"],
+            &["-ln", "small", "many"],
+            &["-lg", "small", "many"],
+            &["-lo", "small", "many"],
+            // with -d the directories are files, and count the same
+            &["-ld", "small", "many"],
+            &["-l", "many"],
+            &["-l", "small"],
+        ],
+    );
+}
+
+#[test]
 fn gnu_dereference_reports_links_it_cannot_follow() {
     need_gnu!();
     let f = standard_tree();

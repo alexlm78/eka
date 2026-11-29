@@ -62,9 +62,21 @@ impl<'a> Formatter<'a> {
     }
 
     /// Prints entries in the short format selected by -1, -C, -x or -m
+    #[cfg(test)]
     pub fn format_short(&self, out: &mut impl Write, entries: &[FileEntry]) -> io::Result<()> {
-        let inode_w = self.inode_width(entries);
-        let size_w = self.block_width(entries);
+        self.format_short_sized(out, entries, &[])
+    }
+
+    /// Like `format_short`, with the number columns also wide enough for the
+    /// entries in `also`, which are not printed here
+    pub fn format_short_sized(
+        &self,
+        out: &mut impl Write,
+        entries: &[FileEntry],
+        also: &[FileEntry],
+    ) -> io::Result<()> {
+        let inode_w = self.inode_width(entries, also);
+        let size_w = self.block_width(entries, also);
         // GNU ls pads unquoted names in the column and long layouts only
         self.set_alignment(
             entries,
@@ -210,9 +222,23 @@ impl<'a> Formatter<'a> {
     }
 
     /// Prints entries in long format. No header row, columns sized to fit.
+    #[cfg(test)]
     pub fn format_long(&self, out: &mut impl Write, entries: &[FileEntry]) -> io::Result<()> {
+        self.format_long_sized(out, entries, &[])
+    }
+
+    /// Like `format_long`, with the columns also wide enough for the entries in
+    /// `also`, which are not printed here. GNU does this for the files named on
+    /// the command line: the directories named next to them count in the widths.
+    pub fn format_long_sized(
+        &self,
+        out: &mut impl Write,
+        entries: &[FileEntry],
+        also: &[FileEntry],
+    ) -> io::Result<()> {
         let rows: Vec<LongRow> = entries.iter().map(|e| self.long_row(e)).collect();
-        let w = |f: fn(&LongRow) -> usize| rows.iter().map(f).max().unwrap_or(0);
+        let extra: Vec<LongRow> = also.iter().map(|e| self.long_row(e)).collect();
+        let w = |f: fn(&LongRow) -> usize| rows.iter().chain(&extra).map(f).max().unwrap_or(0);
         let (nlink_w, owner_w, group_w, size_w, block_w) = (
             w(|r| r.nlink.len()),
             w(|r| name_width(r.owner.as_bytes())),
@@ -220,11 +246,12 @@ impl<'a> Formatter<'a> {
             w(|r| r.size.len()),
             entries
                 .iter()
+                .chain(also)
                 .map(|entry| self.allocated_size(entry).len())
                 .max()
                 .unwrap_or(0),
         );
-        let inode_w = self.inode_width(entries);
+        let inode_w = self.inode_width(entries, also);
         self.set_alignment(entries, true);
 
         // The marker column exists only when some entry has a marker, so a
@@ -313,23 +340,25 @@ impl<'a> Formatter<'a> {
         }
     }
 
-    fn inode_width(&self, entries: &[FileEntry]) -> usize {
+    fn inode_width(&self, entries: &[FileEntry], also: &[FileEntry]) -> usize {
         if !self.args.inode {
             return 0;
         }
         entries
             .iter()
+            .chain(also)
             .map(|e| Self::inode_text(e).len())
             .max()
             .unwrap_or(0)
     }
 
-    fn block_width(&self, entries: &[FileEntry]) -> usize {
+    fn block_width(&self, entries: &[FileEntry], also: &[FileEntry]) -> usize {
         if !self.args.size {
             return 0;
         }
         entries
             .iter()
+            .chain(also)
             .map(|entry| self.allocated_size(entry).len())
             .max()
             .unwrap_or(0)
