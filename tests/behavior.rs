@@ -814,8 +814,15 @@ fn quote_name_style() {
 
 #[test]
 fn hide_control_chars_replaces_them_with_question_marks() {
+    // in the C locale the three bytes of the bidi override show as three
     assert_eq!(
         one(&evil_tree(), &["-1", "-q"]),
+        "evil?[2J\nit's\nline?break\nrtl???txt\ntab?name\n"
+    );
+    // and as one character in a UTF-8 locale
+    let utf8 = [("LC_ALL", "C.UTF-8")];
+    assert_eq!(
+        text(&eka_env(&evil_tree(), &["-1", "-q"], &utf8).stdout),
         "evil?[2J\nit's\nline?break\nrtl?txt\ntab?name\n"
     );
 }
@@ -1403,7 +1410,12 @@ fn columns_count_wide_characters_as_two_cells() {
         f.file(name, 1, day(i as i64 + 1));
     }
     // each name takes 6 cells, so two of them and the gap need 14
-    let lines = |width: &str| ok(&eka_env(&f, &["-x", "-w", width], &[])).lines().count();
+    let utf8 = [("LC_ALL", "C.UTF-8")];
+    let lines = |width: &str| {
+        ok(&eka_env(&f, &["-x", "-w", width], &utf8))
+            .lines()
+            .count()
+    };
     assert_eq!(lines("13"), 3);
     assert_eq!(lines("14"), 2);
     // an accent adds no cell: these three fit in one row of width 11
@@ -1411,7 +1423,10 @@ fn columns_count_wide_characters_as_two_cells() {
     for (i, name) in ["e\u{301}", "a\u{301}", "o\u{301}"].iter().enumerate() {
         g.file(name, 1, day(i as i64 + 1));
     }
-    assert_eq!(ok(&eka_env(&g, &["-x", "-w", "7"], &[])).lines().count(), 1);
+    assert_eq!(
+        ok(&eka_env(&g, &["-x", "-w", "7"], &utf8)).lines().count(),
+        1
+    );
 }
 
 #[test]
@@ -1447,6 +1462,28 @@ fn dereference_lists_a_link_it_cannot_follow_with_question_marks() {
     let marked = eka_env(&f, &["-LF"], &[]);
     assert_eq!(marked.status.code(), Some(1));
     assert!(text(&marked.stdout).lines().any(|l| l == "broken@"));
+}
+
+#[test]
+fn the_c_locale_escapes_names_above_ascii() {
+    let f = Fixture::new();
+    f.file("caf\u{e9}", 1, day(1)).file("plain", 1, day(2));
+    // the default locale of these tests is C
+    assert_eq!(
+        text(&eka_env(&f, &["-b"], &[]).stdout),
+        "caf\\303\\251\nplain\n"
+    );
+    assert_eq!(text(&eka_env(&f, &["-q"], &[]).stdout), "caf??\nplain\n");
+    // printed as they are when asked for, and in a UTF-8 locale
+    assert_eq!(
+        text(&eka_env(&f, &["-N"], &[]).stdout),
+        "caf\u{e9}\nplain\n"
+    );
+    let utf8 = [("LC_ALL", "C.UTF-8")];
+    assert_eq!(
+        text(&eka_env(&f, &["-b"], &utf8).stdout),
+        "caf\u{e9}\nplain\n"
+    );
 }
 
 #[test]

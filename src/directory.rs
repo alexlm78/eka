@@ -301,6 +301,7 @@ fn width_of(args: &Args) -> impl Fn(&FileEntry) -> usize {
     let tty = std::io::stdout().is_terminal();
     let quoter = Quoter::new(args.quoting_style(tty), args.hide_control(tty))
         .with_utf8(crate::quoting::locale_is_utf8())
+        .with_c_locale(crate::quoting::locale_is_c())
         .with_zero(args.zero);
     move |e| name_width(&quoter.quote(e.name.as_bytes()))
 }

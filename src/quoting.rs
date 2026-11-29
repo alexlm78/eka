@@ -38,21 +38,36 @@ const SHELL_SPECIAL: &[char] = &[
     '^', '`', '|', '{', '}',
 ];
 
-/// One decoded unit of a name: a character or a byte that is not valid UTF-8
+/// One decoded unit of a name: a character, a byte that is not valid UTF-8,
+/// or a byte above ASCII in the `C` locale
 #[derive(Debug, Clone, Copy)]
 enum Piece {
     Ch(char),
     Bad(u8),
+    /// In the `C` locale every byte above ASCII is unprintable. Unlike a
+    /// stray byte of a UTF-8 name it does not make the shell styles quote
+    Byte(u8),
 }
 
-fn pieces(name: &[u8]) -> impl Iterator<Item = Piece> + '_ {
-    name.utf8_chunks().flat_map(|chunk| {
+/// Splits a name into pieces. In the `C` locale (`c_locale`) there are no
+/// multibyte characters: each byte is a character or an unprintable byte.
+fn pieces(name: &[u8], c_locale: bool) -> Box<dyn Iterator<Item = Piece> + '_> {
+    if c_locale {
+        return Box::new(name.iter().map(|&b| {
+            if b.is_ascii() {
+                Piece::Ch(char::from(b))
+            } else {
+                Piece::Byte(b)
+            }
+        }));
+    }
+    Box::new(name.utf8_chunks().flat_map(|chunk| {
         chunk
             .valid()
             .chars()
             .map(Piece::Ch)
             .chain(chunk.invalid().iter().map(|&b| Piece::Bad(b)))
-    })
+    }))
 }
 
 /// Whether a character is safe to show as is. Besides control characters
@@ -92,7 +107,7 @@ fn push_escape(out: &mut Vec<u8>, piece: Piece) {
     let mut buf = [0u8; 4];
     let bytes: &[u8] = match piece {
         Piece::Ch(c) => c.encode_utf8(&mut buf).as_bytes(),
-        Piece::Bad(b) => {
+        Piece::Bad(b) | Piece::Byte(b) => {
             buf[0] = b;
             &buf[..1]
         }
@@ -108,7 +123,7 @@ fn push_piece_raw(out: &mut Vec<u8>, piece: Piece) {
             let mut buf = [0u8; 4];
             out.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
         }
-        Piece::Bad(b) => out.push(b),
+        Piece::Bad(b) | Piece::Byte(b) => out.push(b),
     }
 }
 
@@ -122,6 +137,9 @@ pub struct Quoter {
     utf8: bool,
     /// `--zero`: a newline cannot split an entry, so it is printed as it is
     raw_newline: bool,
+    /// The locale is `C` or `POSIX`: names are bytes, and those above ASCII
+    /// are unprintable
+    c_locale: bool,
 }
 
 impl Quoter {
@@ -131,12 +149,19 @@ impl Quoter {
             hide_control,
             utf8: false,
             raw_newline: false,
+            c_locale: false,
         }
     }
 
     /// With `--zero` entries end at a NUL, so a newline in a name is safe
     pub fn with_zero(mut self, zero: bool) -> Self {
         self.raw_newline = zero;
+        self
+    }
+
+    /// In the `C` locale every byte above ASCII is unprintable, as in GNU `ls`
+    pub fn with_c_locale(mut self, c_locale: bool) -> Self {
+        self.c_locale = c_locale;
         self
     }
 
@@ -150,12 +175,16 @@ impl Quoter {
     pub fn quote(&self, name: &[u8]) -> Vec<u8> {
         match self.style {
             QuotingStyle::Literal => self.literal(name),
-            QuotingStyle::Escape => escape(name, true),
-            QuotingStyle::C => c_style(name),
-            QuotingStyle::Locale if self.utf8 => custom(name, "\u{2018}", "\u{2019}"),
-            QuotingStyle::Locale => custom(name, "'", "'"),
-            QuotingStyle::Clocale if self.utf8 => custom(name, "\u{2018}", "\u{2019}"),
-            QuotingStyle::Clocale => c_style(name),
+            QuotingStyle::Escape => escape(name, true, self.c_locale),
+            QuotingStyle::C => c_style(name, self.c_locale),
+            QuotingStyle::Locale if self.utf8 => {
+                custom(name, "\u{2018}", "\u{2019}", self.c_locale)
+            }
+            QuotingStyle::Locale => custom(name, "'", "'", self.c_locale),
+            QuotingStyle::Clocale if self.utf8 => {
+                custom(name, "\u{2018}", "\u{2019}", self.c_locale)
+            }
+            QuotingStyle::Clocale => c_style(name, self.c_locale),
             QuotingStyle::Shell => self.shell(name, false, false),
             QuotingStyle::ShellAlways => self.shell(name, true, false),
             QuotingStyle::ShellEscape => self.shell(name, false, true),
@@ -167,7 +196,7 @@ impl Quoter {
     /// escape spaces there (it does in file names).
     pub fn quote_heading(&self, name: &[u8]) -> Vec<u8> {
         match self.style {
-            QuotingStyle::Escape => escape(name, false),
+            QuotingStyle::Escape => escape(name, false, self.c_locale),
             _ => self.quote(name),
         }
     }
@@ -176,7 +205,7 @@ impl Quoter {
     /// listing may not have. Used to align unquoted names, as GNU ls does.
     pub fn is_quoted(&self, name: &[u8]) -> bool {
         matches!(self.style, QuotingStyle::Shell | QuotingStyle::ShellEscape)
-            && needs_shell_quotes(name)
+            && needs_shell_quotes(name, self.c_locale)
     }
 
     /// True for the styles where quoted and unquoted names mix in one listing
@@ -194,7 +223,7 @@ impl Quoter {
 
     fn literal(&self, name: &[u8]) -> Vec<u8> {
         let mut out = Vec::with_capacity(name.len());
-        for p in pieces(name) {
+        for p in pieces(name, self.c_locale) {
             if self.shows_raw(p) {
                 push_piece_raw(&mut out, p);
             } else {
@@ -205,8 +234,11 @@ impl Quoter {
     }
 
     fn shell(&self, name: &[u8], always: bool, escape: bool) -> Vec<u8> {
-        let has_unprintable = pieces(name).any(|p| !p.is_printable());
-        if !always && !needs_shell_quotes(name) {
+        let has_unprintable = pieces(name, self.c_locale).any(|p| !p.is_printable());
+        // The escaping styles quote a name with unprintable bytes, even ones
+        // that the plain shell style leaves bare
+        let quoted = needs_shell_quotes(name, self.c_locale) || (escape && has_unprintable);
+        if !always && !quoted {
             return name.to_vec();
         }
         let mut out = Vec::with_capacity(name.len() + 2);
@@ -218,41 +250,36 @@ impl Quoter {
             return out;
         }
         if escape && has_unprintable {
-            // 'printable run'$'\n'... : single quotes and ANSI-C quotes alternate
-            let (mut in_single, mut in_ansi) = (false, false);
-            for p in pieces(name) {
+            // 'printable run'$'\n''more': like GNU, always open with a quote,
+            // enter the ANSI-C part with `'$'` and leave it with `''`
+            out.push(b'\'');
+            let mut in_ansi = false;
+            for p in pieces(name, self.c_locale) {
                 if p.is_printable() {
-                    if in_ansi {
-                        out.push(b'\'');
-                        in_ansi = false;
-                    }
-                    if !in_single {
-                        out.push(b'\'');
-                        in_single = true;
-                    }
                     match p {
+                        // its first quote also ends an ANSI-C part
                         Piece::Ch('\'') => out.extend_from_slice(b"'\\''"),
-                        _ => push_piece_raw(&mut out, p),
+                        _ => {
+                            if in_ansi {
+                                out.extend_from_slice(b"''");
+                            }
+                            push_piece_raw(&mut out, p);
+                        }
                     }
+                    in_ansi = false;
                 } else {
-                    if in_single {
-                        out.push(b'\'');
-                        in_single = false;
-                    }
                     if !in_ansi {
-                        out.extend_from_slice(b"$'");
+                        out.extend_from_slice(b"'$'");
                         in_ansi = true;
                     }
                     push_escape(&mut out, p);
                 }
             }
-            if in_single || in_ansi {
-                out.push(b'\'');
-            }
+            out.push(b'\'');
             return out;
         }
         out.push(b'\'');
-        for p in pieces(name) {
+        for p in pieces(name, self.c_locale) {
             match p {
                 Piece::Ch('\'') => out.extend_from_slice(b"'\\''"),
                 p if self.shows_raw(p) => push_piece_raw(&mut out, p),
@@ -271,19 +298,21 @@ fn uses_double_quotes(name: &[u8]) -> bool {
 }
 
 /// Whether the shell styles must quote this name
-fn needs_shell_quotes(name: &[u8]) -> bool {
+fn needs_shell_quotes(name: &[u8], c_locale: bool) -> bool {
     if name.is_empty() || matches!(name[0], b'#' | b'~') {
         return true;
     }
-    pieces(name).any(|p| match p {
+    pieces(name, c_locale).any(|p| match p {
         Piece::Ch(c) => !printable(c) || SHELL_SPECIAL.contains(&c),
         Piece::Bad(_) => true,
+        // GNU leaves the high bytes of the C locale bare in the shell style
+        Piece::Byte(_) => false,
     })
 }
 
-fn escape(name: &[u8], escape_space: bool) -> Vec<u8> {
+fn escape(name: &[u8], escape_space: bool, c_locale: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(name.len());
-    for p in pieces(name) {
+    for p in pieces(name, c_locale) {
         match p {
             Piece::Ch('\\') => out.extend_from_slice(b"\\\\"),
             Piece::Ch(' ') if escape_space => out.extend_from_slice(b"\\ "),
@@ -294,9 +323,9 @@ fn escape(name: &[u8], escape_space: bool) -> Vec<u8> {
     out
 }
 
-fn c_style(name: &[u8]) -> Vec<u8> {
+fn c_style(name: &[u8], c_locale: bool) -> Vec<u8> {
     let mut out = vec![b'"'];
-    for p in pieces(name) {
+    for p in pieces(name, c_locale) {
         match p {
             Piece::Ch('"') => out.extend_from_slice(b"\\\""),
             Piece::Ch('\\') => out.extend_from_slice(b"\\\\"),
@@ -310,10 +339,10 @@ fn c_style(name: &[u8]) -> Vec<u8> {
 
 /// `left` and `right` quotes around the name with the C escapes; the right
 /// quote and the backslash are escaped, as in GNU's `locale` style
-fn custom(name: &[u8], left: &str, right: &str) -> Vec<u8> {
+fn custom(name: &[u8], left: &str, right: &str, c_locale: bool) -> Vec<u8> {
     let mut out = left.as_bytes().to_vec();
     let mut buf = [0u8; 4];
-    for p in pieces(name) {
+    for p in pieces(name, c_locale) {
         match p {
             Piece::Ch(c) if c.encode_utf8(&mut buf) == right => {
                 out.push(b'\\');
@@ -338,6 +367,16 @@ pub fn locale_is_utf8() -> bool {
     value.is_some_and(|v| is_utf8_locale(&v))
 }
 
+/// Whether the locale is `C` or `POSIX` (or none is set), where a name is a
+/// string of bytes and everything above ASCII is unprintable
+pub fn locale_is_c() -> bool {
+    let value = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .find(|v| !v.is_empty());
+    value.is_none_or(|v| matches!(v.as_str(), "C" | "POSIX"))
+}
+
 fn is_utf8_locale(locale: &str) -> bool {
     let charset = locale.split('@').next().unwrap_or("");
     charset.split_once('.').is_some_and(|(_, set)| {
@@ -348,7 +387,9 @@ fn is_utf8_locale(locale: &str) -> bool {
 /// Quotes a path for an error message. Always safe to print: control
 /// characters and invalid bytes are escaped, and the result is valid UTF-8.
 pub fn quote_for_message(name: &[u8]) -> String {
-    let quoted = Quoter::new(QuotingStyle::ShellEscapeAlways, true).quote(name);
+    let quoted = Quoter::new(QuotingStyle::ShellEscapeAlways, true)
+        .with_c_locale(locale_is_c())
+        .quote(name);
     // Only valid characters and ASCII escapes are produced
     String::from_utf8_lossy(&quoted).into_owned()
 }
@@ -359,6 +400,45 @@ mod tests {
 
     fn q(style: QuotingStyle, hide: bool, name: &[u8]) -> String {
         String::from_utf8_lossy(&Quoter::new(style, hide).quote(name)).into_owned()
+    }
+
+    /// Quotes in the `C` locale, where a byte above ASCII is unprintable
+    fn qc(style: QuotingStyle, hide: bool, name: &str) -> String {
+        let quoter = Quoter::new(style, hide).with_c_locale(true);
+        String::from_utf8_lossy(&quoter.quote(name.as_bytes())).into_owned()
+    }
+
+    #[test]
+    fn test_c_locale_treats_bytes_above_ascii_as_unprintable() {
+        // each byte is hidden or escaped on its own
+        assert_eq!(qc(QuotingStyle::Literal, true, "caf\u{e9}"), "caf??");
+        assert_eq!(qc(QuotingStyle::Literal, false, "caf\u{e9}"), "caf\u{e9}");
+        assert_eq!(
+            qc(QuotingStyle::Escape, false, "caf\u{e9}"),
+            "caf\\303\\251"
+        );
+        assert_eq!(qc(QuotingStyle::C, false, "caf\u{e9}"), "\"caf\\303\\251\"");
+        assert_eq!(
+            qc(QuotingStyle::Locale, false, "\u{65e5}'s"),
+            "'\\346\\227\\245\\'s'"
+        );
+        // the shell style leaves them bare and the escaping one quotes them
+        assert_eq!(qc(QuotingStyle::Shell, false, "caf\u{e9}"), "caf\u{e9}");
+        assert_eq!(
+            qc(QuotingStyle::ShellEscape, false, "caf\u{e9}"),
+            "'caf'$'\\303\\251'"
+        );
+        // with an apostrophe the double quotes are not used: the name is not plain
+        assert_eq!(qc(QuotingStyle::Shell, false, "\u{fc}'s"), "'\u{fc}'\\''s'");
+        assert_eq!(
+            qc(QuotingStyle::ShellEscape, false, "\u{fc}'s"),
+            "''$'\\303\\274'\\''s'"
+        );
+        // in a UTF-8 locale the same character is printable
+        assert_eq!(
+            q(QuotingStyle::Escape, false, "caf\u{e9}".as_bytes()),
+            "caf\u{e9}"
+        );
     }
 
     #[test]
@@ -533,11 +613,11 @@ mod tests {
     #[test]
     fn test_shell_escape_uses_ansi_c_quotes_for_unprintable() {
         assert_eq!(q(QuotingStyle::ShellEscape, false, b"a\nb"), "'a'$'\\n''b'");
-        assert_eq!(q(QuotingStyle::ShellEscape, false, b"\n"), "$'\\n'");
+        assert_eq!(q(QuotingStyle::ShellEscape, false, b"\n"), "''$'\\n'");
         assert_eq!(q(QuotingStyle::ShellEscape, false, b"a\n"), "'a'$'\\n'");
         assert_eq!(
             q(QuotingStyle::ShellEscape, false, b"\x1b[2J"),
-            "$'\\033''[2J'"
+            "''$'\\033''[2J'"
         );
         assert_eq!(
             q(QuotingStyle::ShellEscape, false, b"it's\n"),

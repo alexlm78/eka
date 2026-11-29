@@ -63,8 +63,9 @@ In order of value:
    symbolic link's target in `-l`.~~ Done in 0.5.13. Without `LS_COLORS` and
    `LSCOLORS`, eka keeps its own palette on purpose.
 2. ~~Quoting: double quotes for names with an apostrophe in the shell styles,
-   and the `locale` and `clocale` styles.~~ Done in 0.5.15. Left: escape
-   every non-ASCII character in a locale that is not UTF-8, as GNU does.
+   and the `locale` and `clocale` styles.~~ Done in 0.5.15. The escaping of
+   every byte above ASCII in the `C` locale was done in 0.5.25. Left: locales
+   of other single-byte character sets, such as ISO-8859-1.
 3. ~~Small options: `--author`, `--sort=width`, `--zero`, `--hyperlink`.~~ Done
    in 0.5.17.
 4. ~~Display width of wide (CJK) and combining characters in the column

@@ -5,6 +5,24 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.25] - 2026-11-29
+
+### Fixed
+
+- In the `C` and `POSIX` locales (and with no locale set) a byte above ASCII
+  is now unprintable, as in GNU `ls`. `-b`, `-Q`, `--quoting-style=escape`,
+  `c`, `locale`, `clocale` and the shell-escape styles write it in octal
+  (`caf\303\251`), `-q` shows one `?` per byte, and the byte has no width, so
+  columns and `--sort=width` count only the ASCII part of a name. The shell
+  styles still leave such a name bare, and use `'\''` for an apostrophe in it.
+  Error messages follow the same rule. Before, eka printed these names as
+  they were. A UTF-8 locale is unchanged.
+- `--quoting-style=shell-escape` (and `-always`) now opens with `''` when a
+  name starts with an unprintable character (`''$'\n'`), and writes an
+  apostrophe after such a part as `\'`, as GNU does.
+- A column in `-C` and `-x` that is not the last takes at least 3 cells with
+  its gap, as in GNU, which matters for names with no width.
+
 ## [0.5.23] - 2026-11-29
 
 ### Fixed

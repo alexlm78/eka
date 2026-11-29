@@ -53,6 +53,7 @@ impl<'a> Formatter<'a> {
             users: UsersCache::new(),
             quoter: Quoter::new(args.quoting_style(tty), args.hide_control(tty))
                 .with_utf8(crate::quoting::locale_is_utf8())
+                .with_c_locale(crate::quoting::locale_is_c())
                 .with_zero(args.zero),
             // GNU ls drops the tabs when the width is unlimited
             tab_size: if width == 0 { 0 } else { args.tab_size() },
@@ -511,8 +512,14 @@ fn indent(out: &mut impl Write, mut from: usize, to: usize, tab_size: usize) -> 
 }
 
 /// Display columns of a name: wide (CJK) characters take two, combining marks
-/// none, and invalid UTF-8 bytes one column each (as U+FFFD)
+/// none, and invalid UTF-8 bytes one column each (as U+FFFD). In the `C`
+/// locale a byte above ASCII is unprintable and takes none, as in GNU `ls`.
 pub fn name_width(name: &[u8]) -> usize {
+    static C_LOCALE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *C_LOCALE.get_or_init(crate::quoting::locale_is_c) {
+        let ascii: Vec<u8> = name.iter().copied().filter(u8::is_ascii).collect();
+        return String::from_utf8_lossy(&ascii).width();
+    }
     String::from_utf8_lossy(name).width()
 }
 

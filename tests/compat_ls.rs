@@ -876,6 +876,78 @@ fn gnu_time_window_and_future_dates_match() {
 }
 
 #[test]
+fn gnu_c_locale_escapes_names_above_ascii() {
+    need_gnu!();
+    let f = Fixture::new();
+    for (i, name) in [
+        "plain",
+        "caf\u{e9}",
+        "\u{65e5}\u{672c}",
+        "x y \u{e9}",
+        "e\u{301}",
+        "\u{1f600}",
+        "\u{fc}'s",
+    ]
+    .iter()
+    .enumerate()
+    {
+        f.file(name, 1, day(i as i64 + 1));
+    }
+    for locale in ["C", "POSIX"] {
+        let env = [("LC_ALL", locale)];
+        let mut cases: Vec<&[&str]> = vec![
+            &["-1"],
+            &["-q"],
+            &["-b"],
+            &["-Q"],
+            &["-N"],
+            &["-m"],
+            &["-lq"],
+            &["--quoting-style=shell"],
+            &["--quoting-style=shell-always"],
+            &["--quoting-style=shell-escape"],
+            &["--quoting-style=shell-escape-always"],
+            &["--quoting-style=c"],
+            &["--quoting-style=escape"],
+            &["--quoting-style=locale"],
+            &["--quoting-style=clocale"],
+        ];
+        if ls_accepts("--sort=width") {
+            cases.push(&["--sort=width"]);
+        }
+        for args in cases {
+            let (mine, theirs) = (eka_env(&f, args, &env), sys_ls_env(&f, args, &env));
+            assert_eq!(
+                text(&mine.stdout),
+                text(&theirs.stdout),
+                "{locale} {args:?}"
+            );
+        }
+        // the bytes above ASCII have no width, so the columns pack tightly
+        assert_same_columns_env(&f, &[&["-C", "-w", "30"], &["-x", "-w", "30"]], &env);
+    }
+}
+
+#[test]
+fn gnu_shell_escape_opens_with_a_quote_before_an_escape() {
+    need_gnu!();
+    let f = Fixture::new();
+    for (i, name) in ["\n", "\tz", "x\n", "\u{1b}[2J", "it's\n"]
+        .iter()
+        .enumerate()
+    {
+        f.file(name, 1, day(i as i64 + 1));
+    }
+    let env = [("LC_ALL", "C.UTF-8")];
+    for style in ["shell-escape", "shell-escape-always"] {
+        let style = format!("--quoting-style={style}");
+        let args = [style.as_str()];
+        let (mine, theirs) = (eka_env(&f, &args, &env), sys_ls_env(&f, &args, &env));
+        assert_eq!(text(&mine.stdout), text(&theirs.stdout), "{args:?}");
+    }
+}
+
+#[test]
 fn gnu_number_columns_include_the_directory_operands() {
     need_gnu!();
     let f = Fixture::new();

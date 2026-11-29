@@ -6,6 +6,8 @@
 
 /// Gap between columns
 const GAP: usize = 2;
+/// The least a column takes, with its gap, in GNU ls
+const MIN_CELLS: usize = GAP + 1;
 
 /// Result of fitting cells into columns
 #[derive(Debug, PartialEq, Eq)]
@@ -77,6 +79,13 @@ fn build(widths: &[usize], cols: usize, across: bool) -> Plan {
         let c = if across { i % used } else { i / rows };
         col_widths[c] = col_widths[c].max(w);
     }
+    // A column that is not the last takes at least 3 cells with its gap in
+    // GNU ls, so a name of no width (a lone combining mark, or a byte above
+    // ASCII in the C locale) still takes room
+    let last = used - 1;
+    for w in col_widths.iter_mut().take(last) {
+        *w = (*w).max(MIN_CELLS - GAP);
+    }
     Plan {
         rows,
         col_widths,
@@ -106,6 +115,13 @@ mod tests {
         (0..p.rows)
             .map(|r| (0..p.cols()).map(|c| p.index(r, c)).collect())
             .collect()
+    }
+
+    #[test]
+    fn test_a_column_that_is_not_last_takes_room_even_for_no_width() {
+        // GNU ls: 1 plus the gap at least, so 3 cells
+        let p = plan(&[0, 0, 0], 0, false);
+        assert_eq!(p.col_widths, [1, 1, 0]);
     }
 
     #[test]
