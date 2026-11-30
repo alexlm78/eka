@@ -1018,25 +1018,81 @@ fn unreadable_directories() {
 }
 
 #[test]
-fn invalid_option_values_fail_with_status_2() {
+fn invalid_option_values_fail_as_in_gnu_ls() {
     let f = standard_tree();
-    for args in [
-        &["--block-size=0"][..],
-        &["--block-size=foo"],
-        &["--block-size="],
-        &["--time-style=+%Q"],
-        &["--time-style=bogus"],
-        &["--quoting-style=nope"],
-        &["--sort=bad"],
-        &["--color=sometimes"],
-        &["--no-such-option"],
-        &["-w", "abc"],
+    // (arguments, status): a bad word for an option with a list of choices
+    // is status 1, any other command-line mistake status 2
+    for (args, status) in [
+        (&["--block-size=0"][..], 2),
+        (&["--block-size=foo"], 2),
+        (&["--block-size="], 2),
+        (&["-l", "--time-style=+%Q"], 2),
+        (&["-l", "--time-style=bogus"], 2),
+        (&["--quoting-style=nope"], 1),
+        (&["--sort=bad"], 1),
+        (&["--sort=n"], 1),
+        (&["--color=sometimes"], 1),
+        (&["--no-such-option"], 2),
+        (&["-z"], 2),
+        (&["-w", "abc"], 2),
+        (&["-w", "-1"], 2),
+        (&["-I"], 2),
     ] {
         let out = eka(&f, args);
-        assert_eq!(out.status.code(), Some(2), "{args:?}");
+        assert_eq!(out.status.code(), Some(status), "{args:?}");
         assert!(out.stdout.is_empty(), "{args:?}");
         assert!(!out.stderr.is_empty(), "{args:?}");
     }
+    // the style only matters to a long listing
+    assert!(eka(&f, &["--time-style=bogus"]).status.success());
+}
+
+#[test]
+fn command_line_errors_read_as_in_gnu_ls() {
+    let f = standard_tree();
+    // some messages name the program as it was run, which is a full path here
+    let err = |args: &[&str]| text(&eka(&f, args).stderr).replace(env!("CARGO_BIN_EXE_eka"), "eka");
+    assert_eq!(
+        err(&["--sort=bad"]),
+        "eka: invalid argument 'bad' for '--sort'\nValid arguments are:\n  - 'none'\n  - 'size'\n  - 'time'\n  - 'version'\n  - 'extension'\n  - 'name'\n  - 'width'\nTry 'eka --help' for more information.\n"
+    );
+    assert!(err(&["--sort=n"]).starts_with("eka: ambiguous argument 'n' for '--sort'\n"));
+    assert!(err(&["--color=x"]).contains("  - 'always', 'yes', 'force'\n"));
+    assert_eq!(err(&["-w", "abc"]), "eka: invalid line width: 'abc'\n");
+    assert_eq!(err(&["-T", "x1"]), "eka: invalid tab size: 'x1'\n");
+    assert_eq!(
+        err(&["--block-size=1x"]),
+        "eka: invalid suffix in --block-size argument '1x'\n"
+    );
+    assert_eq!(
+        err(&["--block-size="]),
+        "eka: invalid --block-size argument ''\n"
+    );
+    assert_eq!(
+        err(&["--bogus=1"]),
+        "eka: unrecognized option '--bogus=1'\nTry 'eka --help' for more information.\n"
+    );
+    assert_eq!(
+        err(&["-lz"]),
+        "eka: invalid option -- 'z'\nTry 'eka --help' for more information.\n"
+    );
+    assert_eq!(
+        err(&["-I"]),
+        "eka: option requires an argument -- 'I'\nTry 'eka --help' for more information.\n"
+    );
+    assert_eq!(
+        err(&["--ignore"]),
+        "eka: option '--ignore' requires an argument\nTry 'eka --help' for more information.\n"
+    );
+    // in a UTF-8 locale the quotes are curly
+    let out = eka_env(&f, &["--sort=bad"], &[("LC_ALL", "C.UTF-8")]);
+    assert!(text(&out.stderr).starts_with("eka: invalid argument \u{2018}bad\u{2019} for"));
+    // a long option can be abbreviated, and so can its words
+    assert!(eka(&f, &["--color=yes"]).status.success());
+    assert!(eka(&f, &["-l", "--time-style=posix-iso"]).status.success());
+    assert!(eka(&f, &["-l", "--time-style=loc"]).status.success());
+    // a width too big for a number means no limit
+    assert!(eka(&f, &["-w", "99999999999999999999"]).status.success());
 }
 
 #[test]
@@ -1507,4 +1563,28 @@ fn files_beside_directory_operands_use_their_column_widths() {
         inside,
         "{beside:?} vs {inside:?}"
     );
+}
+
+#[test]
+fn a_locale_that_is_not_installed_acts_as_the_c_locale() {
+    let f = Fixture::new();
+    f.file("caf\u{e9}", 1, day(1));
+    f.file("b", 1, day(1));
+    let names = |locale: &str| text(&eka_env(&f, &["-q"], &[("LC_ALL", locale)]).stdout);
+    // an installed locale prints the letter, one nobody installed does not
+    assert_eq!(names("C.UTF-8"), "b\ncaf\u{e9}\n");
+    assert_eq!(names("zz_ZZ.UTF-8"), "b\ncaf??\n");
+    // the fallback follows the variable that wins
+    let out = eka_env(
+        &f,
+        &["-q"],
+        &[("LC_ALL", "zz_ZZ.UTF-8"), ("LANG", "C.UTF-8")],
+    );
+    assert_eq!(text(&out.stdout), "b\ncaf??\n");
+    let out = eka_env(
+        &f,
+        &["-q"],
+        &[("LC_ALL", "C.UTF-8"), ("LANG", "zz_ZZ.UTF-8")],
+    );
+    assert_eq!(text(&out.stdout), "b\ncaf\u{e9}\n");
 }

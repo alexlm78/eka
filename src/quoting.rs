@@ -357,24 +357,17 @@ fn custom(name: &[u8], left: &str, right: &str, c_locale: bool) -> Vec<u8> {
     out
 }
 
-/// Whether the locale's character set is UTF-8: `LC_ALL`, then `LC_CTYPE`,
-/// then `LANG`, the first one that is set and not empty
+/// Whether the locale's character set is UTF-8. A locale that is set but not
+/// installed counts as `C`, as in libc.
 pub fn locale_is_utf8() -> bool {
-    let value = ["LC_ALL", "LC_CTYPE", "LANG"]
-        .iter()
-        .filter_map(|name| std::env::var(name).ok())
-        .find(|v| !v.is_empty());
-    value.is_some_and(|v| is_utf8_locale(&v))
+    is_utf8_locale(crate::locale::ctype())
 }
 
-/// Whether the locale is `C` or `POSIX` (or none is set), where a name is a
-/// string of bytes and everything above ASCII is unprintable
+/// Whether the locale is `C` or `POSIX` (or none is set, or the one set is not
+/// installed), where a name is a string of bytes and everything above ASCII is
+/// unprintable
 pub fn locale_is_c() -> bool {
-    let value = ["LC_ALL", "LC_CTYPE", "LANG"]
-        .iter()
-        .filter_map(|name| std::env::var(name).ok())
-        .find(|v| !v.is_empty());
-    value.is_none_or(|v| matches!(v.as_str(), "C" | "POSIX"))
+    matches!(crate::locale::ctype(), "C" | "POSIX")
 }
 
 fn is_utf8_locale(locale: &str) -> bool {

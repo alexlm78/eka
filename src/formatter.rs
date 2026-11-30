@@ -576,7 +576,7 @@ pub fn format_time(t: SystemTime, now: SystemTime, style: &TimeStyle) -> String 
         return "?".to_string();
     };
     match style {
-        TimeStyle::Locale => {
+        TimeStyle::Locale | TimeStyle::Bad(_) => {
             if recent {
                 dt.format("%b %e %H:%M").to_string()
             } else {

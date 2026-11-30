@@ -241,9 +241,10 @@
     <tbody>
     <tr><td><code>0</code></td><td>Success</td></tr>
     <tr><td><code>1</code></td><td>Minor problem, such as an unreadable entry inside a listed directory</td></tr>
-    <tr><td><code>2</code></td><td>Serious problem, such as a path on the command line that cannot be accessed</td></tr>
+    <tr><td><code>2</code></td><td>Serious problem, such as a path on the command line that cannot be accessed, or an option that does not exist or lacks its argument</td></tr>
     </tbody>
   </table></div>
+  <p>A bad word for an option with a list of choices (<code>--sort=bad</code>) exits with 1 after listing the valid words, as GNU <code>ls</code> does. The messages of the command line match GNU's, except that <code>--quoting-style</code> does not list <code>c-maybe</code> and <code>--time-style=+FORMAT</code> rejects a format eka cannot print, where GNU prints it as it is.</p>
 </section>
 
 <section id="completions">

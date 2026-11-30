@@ -25,7 +25,198 @@ impl<T> Clone for PrefixParser<T> {
     }
 }
 
-impl<T: ValueEnum + Clone + Send + Sync + 'static> TypedValueParser for PrefixParser<T> {
+/// The values GNU ls lists in its error messages, one group per value: the
+/// first name and then its aliases, in GNU's order
+pub trait Choices {
+    const LIST: &'static [&'static [&'static str]];
+}
+
+impl Choices for SortField {
+    const LIST: &'static [&'static [&'static str]] = &[
+        &["none"],
+        &["size"],
+        &["time"],
+        &["version"],
+        &["extension"],
+        &["name"],
+        &["width"],
+    ];
+}
+
+impl Choices for FormatWord {
+    const LIST: &'static [&'static [&'static str]] = &[
+        &["verbose", "long"],
+        &["commas"],
+        &["horizontal", "across"],
+        &["vertical"],
+        &["single-column"],
+    ];
+}
+
+impl Choices for ColorWhen {
+    const LIST: &'static [&'static [&'static str]] = &[
+        &["always", "yes", "force"],
+        &["never", "no", "none"],
+        &["auto", "tty", "if-tty"],
+    ];
+}
+
+impl Choices for HyperlinkWhen {
+    const LIST: &'static [&'static [&'static str]] = ColorWhen::LIST;
+}
+
+impl Choices for TimeField {
+    const LIST: &'static [&'static [&'static str]] = &[
+        &["atime", "access", "use"],
+        &["ctime", "status"],
+        &["mtime", "modification"],
+        &["birth", "creation"],
+    ];
+}
+
+impl Choices for IndicatorStyle {
+    const LIST: &'static [&'static [&'static str]] =
+        &[&["none"], &["slash"], &["file-type"], &["classify"]];
+}
+
+impl Choices for QuotingStyle {
+    const LIST: &'static [&'static [&'static str]] = &[
+        &["literal"],
+        &["shell"],
+        &["shell-always"],
+        &["shell-escape"],
+        &["shell-escape-always"],
+        &["c"],
+        &["escape"],
+        &["locale"],
+        &["clocale"],
+    ];
+}
+
+/// Quotes a word of the command line for a message, as GNU ls does:
+/// `‘word’` in a UTF-8 locale, else `'word'`
+pub fn quote_word(word: &str) -> String {
+    use crate::quoting::{Quoter, locale_is_c, locale_is_utf8};
+    let quoter = Quoter::new(QuotingStyle::Locale, false)
+        .with_utf8(locale_is_utf8())
+        .with_c_locale(locale_is_c());
+    String::from_utf8_lossy(&quoter.quote(word.as_bytes())).into_owned()
+}
+
+/// An error that carries the whole message GNU ls would print, so that
+/// `Args::parse_resolved` can print it as GNU does and pick the exit status
+fn gnu_error(kind: ErrorKind, message: String) -> clap::Error {
+    use clap::error::{ContextKind, ContextValue};
+    let mut error = clap::Error::new(kind);
+    error.insert(ContextKind::Custom, ContextValue::String(message));
+    error
+}
+
+/// A value parser whose errors are complete GNU messages
+#[derive(Clone)]
+pub struct Checked<T>(fn(&str) -> Result<T, String>);
+
+impl<T: Clone + Send + Sync + 'static> TypedValueParser for Checked<T> {
+    type Value = T;
+
+    fn parse_ref(
+        &self,
+        cmd: &Command,
+        _arg: Option<&Arg>,
+        value: &std::ffi::OsStr,
+    ) -> Result<T, clap::Error> {
+        let Some(text) = value.to_str() else {
+            return Err(cmd.clone().error(ErrorKind::InvalidUtf8, "invalid UTF-8"));
+        };
+        (self.0)(text).map_err(|message| gnu_error(ErrorKind::ValueValidation, message))
+    }
+}
+
+/// The text of GNU's `argmatch` errors: the bad word, the option, the choices
+fn argmatch_message(problem: &str, word: &str, option: &str, list: &[&[&str]]) -> String {
+    let mut text = format!(
+        "{problem} argument {} for {}\nValid arguments are:",
+        quote_word(word),
+        quote_word(option)
+    );
+    for group in list {
+        let names: Vec<String> = group.iter().map(|n| quote_word(n)).collect();
+        text.push_str("\n  - ");
+        text.push_str(&names.join(", "));
+    }
+    text
+}
+
+/// Parses a width or tab size as GNU does: digits only, and a number too big
+/// for the type is as good as unlimited
+fn parse_columns(what: &'static str, value: &str) -> Result<usize, String> {
+    if !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()) {
+        return Ok(value.parse().unwrap_or(usize::MAX));
+    }
+    Err(format!("invalid {what}: {}", quote_word(value)))
+}
+
+pub fn parse_line_width(value: &str) -> Result<usize, String> {
+    parse_columns("line width", value)
+}
+
+pub fn parse_tab_size(value: &str) -> Result<usize, String> {
+    parse_columns("tab size", value)
+}
+
+/// Parses `--time-style`: a prefix of `full-iso`, `long-iso`, `iso` or
+/// `locale`, or `+FORMAT`. With `posix-` in front, the style applies outside
+/// the `C` locale only.
+fn lenient_time_style(value: &str) -> Result<TimeStyle, String> {
+    Ok(parse_time_style(value).unwrap_or_else(TimeStyle::Bad))
+}
+
+pub fn parse_time_style(value: &str) -> Result<TimeStyle, String> {
+    let bad = || {
+        let mut text = format!(
+            "invalid argument {} for {}\nValid arguments are:",
+            quote_word(value),
+            quote_word("time style")
+        );
+        text.push_str(
+            "\n  - [posix-]full-iso\n  - [posix-]long-iso\n  - [posix-]iso\n  - [posix-]locale\n  - +FORMAT (e.g., +%H:%M) for a 'date'-style format",
+        );
+        text
+    };
+    if value.starts_with('+') {
+        return value.parse().map_err(|_| bad());
+    }
+    let (posix, word) = match value.strip_prefix("posix-") {
+        Some(rest) => (true, rest),
+        None => (false, value),
+    };
+    let names = ["full-iso", "long-iso", "iso", "locale"];
+    let style = if let Some(i) = names.iter().position(|n| *n == word) {
+        i
+    } else {
+        let hits: Vec<usize> = names
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| !word.is_empty() && n.starts_with(word))
+            .map(|(i, _)| i)
+            .collect();
+        match hits.as_slice() {
+            [i] => *i,
+            _ => return Err(bad()),
+        }
+    };
+    if posix && crate::quoting::locale_is_c() {
+        return Ok(TimeStyle::Locale);
+    }
+    Ok(match style {
+        0 => TimeStyle::FullIso,
+        1 => TimeStyle::LongIso,
+        2 => TimeStyle::Iso,
+        _ => TimeStyle::Locale,
+    })
+}
+
+impl<T: ValueEnum + Choices + Clone + Send + Sync + 'static> TypedValueParser for PrefixParser<T> {
     type Value = T;
 
     fn parse_ref(
@@ -34,15 +225,17 @@ impl<T: ValueEnum + Clone + Send + Sync + 'static> TypedValueParser for PrefixPa
         arg: Option<&Arg>,
         value: &std::ffi::OsStr,
     ) -> Result<T, clap::Error> {
-        let option = arg.map_or_else(String::new, |a| format!(" for '--{}'", a.get_id()));
-        let text = value.to_str().ok_or_else(|| {
-            cmd.clone()
-                .error(ErrorKind::InvalidUtf8, format!("invalid UTF-8{option}"))
-        })?;
-        enum_prefix::<T>(text).map_err(|message| {
-            cmd.clone().error(
+        let option = arg
+            .and_then(|a| a.get_long())
+            .map_or_else(String::new, |long| format!("--{long}"));
+        let text = value
+            .to_str()
+            .ok_or_else(|| cmd.clone().error(ErrorKind::InvalidUtf8, "invalid UTF-8"))?;
+        enum_prefix::<T>(text).map_err(|ambiguous| {
+            let problem = if ambiguous { "ambiguous" } else { "invalid" };
+            gnu_error(
                 ErrorKind::InvalidValue,
-                format!("invalid value '{text}'{option}: {message}"),
+                argmatch_message(problem, text, &option, T::LIST),
             )
         })
     }
@@ -57,8 +250,9 @@ impl<T: ValueEnum + Clone + Send + Sync + 'static> TypedValueParser for PrefixPa
 }
 
 /// Parses an enum value, accepting any unambiguous prefix as GNU ls does
-/// (`--sort=t` is `--sort=time`)
-pub fn enum_prefix<T: ValueEnum + Clone>(value: &str) -> Result<T, String> {
+/// (`--sort=t` is `--sort=time`). The error says whether the word is
+/// ambiguous (else it matches nothing).
+pub fn enum_prefix<T: ValueEnum + Clone>(value: &str) -> Result<T, bool> {
     let variants = T::value_variants();
     let mut hits: Vec<usize> = Vec::new();
     for (i, v) in variants.iter().enumerate() {
@@ -72,18 +266,10 @@ pub fn enum_prefix<T: ValueEnum + Clone>(value: &str) -> Result<T, String> {
             hits.push(i);
         }
     }
-    let names = || {
-        variants
-            .iter()
-            .filter_map(|v| v.to_possible_value())
-            .map(|p| p.get_name().to_string())
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
     match hits.as_slice() {
         [i] if !value.is_empty() => Ok(variants[*i].clone()),
-        [] => Err(format!("invalid argument '{value}' (valid: {})", names())),
-        _ => Err(format!("ambiguous argument '{value}' (valid: {})", names())),
+        [] => Err(false),
+        _ => Err(true),
     }
 }
 
@@ -161,6 +347,9 @@ pub enum TimeStyle {
     LongIso,
     FullIso,
     Custom(String),
+    /// A style GNU ls rejects, with its message. Only a long listing needs a
+    /// style, so only then is it an error.
+    Bad(String),
 }
 
 impl FromStr for TimeStyle {
@@ -226,8 +415,29 @@ const UNITS: [(&str, u64, &str); 18] = [
 /// Parses a GNU block size: an optional positive integer and an optional
 /// unit (`K`, `KiB` and friends are powers of 1024, `KB` and friends powers of
 /// 1000). A unit alone means one of it, and then sizes print with its suffix.
-pub fn parse_block_size(value: &str) -> Result<BlockSize, String> {
-    let invalid = || "invalid --block-size argument".to_string();
+pub fn parse_block_size_option(value: &str) -> Result<BlockSize, String> {
+    parse_block_size(value).map_err(|why| match why {
+        BlockSizeError::Suffix => {
+            format!(
+                "invalid suffix in --block-size argument {}",
+                quote_word(value)
+            )
+        }
+        BlockSizeError::Number => format!("invalid --block-size argument {}", quote_word(value)),
+    })
+}
+
+/// What is wrong with a block size
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BlockSizeError {
+    /// The number is missing, zero or too big
+    Number,
+    /// The unit is not one GNU ls knows
+    Suffix,
+}
+
+pub fn parse_block_size(value: &str) -> Result<BlockSize, BlockSizeError> {
+    let invalid = || BlockSizeError::Number;
     let split = value
         .find(|c: char| !c.is_ascii_digit())
         .unwrap_or(value.len());
@@ -244,7 +454,7 @@ pub fn parse_block_size(value: &str) -> Result<BlockSize, String> {
             if digits.is_empty() { "EB" } else { "" },
         )
     } else {
-        return Err(invalid());
+        return Err(BlockSizeError::Suffix);
     };
 
     let count = if digits.is_empty() {
@@ -264,8 +474,11 @@ pub fn parse_block_size(value: &str) -> Result<BlockSize, String> {
 /// When to colorize output (--color)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ColorWhen {
+    #[value(alias = "yes", alias = "force")]
     Always,
+    #[value(alias = "tty", alias = "if-tty")]
     Auto,
+    #[value(alias = "no", alias = "none")]
     Never,
 }
 
@@ -359,11 +572,11 @@ pub struct Args {
     pub no_group: bool,
 
     /// Assume tab stops at each COLS (default 8); 0 pads columns with spaces
-    #[arg(short = 'T', long = "tabsize", value_name = "COLS")]
+    #[arg(short = 'T', long = "tabsize", value_name = "COLS", value_parser = Checked(parse_tab_size), allow_hyphen_values = true)]
     pub tabsize: Option<usize>,
 
     /// Set output width to COLS; 0 means no limit
-    #[arg(short = 'w', long = "width", value_name = "COLS")]
+    #[arg(short = 'w', long = "width", value_name = "COLS", value_parser = Checked(parse_line_width), allow_hyphen_values = true)]
     pub width: Option<usize>,
 
     /// List directories themselves, not their contents
@@ -395,7 +608,7 @@ pub struct Args {
     pub kibibytes: bool,
 
     /// Scale displayed sizes by SIZE bytes
-    #[arg(long, value_name = "SIZE", value_parser = parse_block_size)]
+    #[arg(long, value_name = "SIZE", value_parser = Checked(parse_block_size_option))]
     pub block_size: Option<BlockSize>,
 
     /// Append indicator (one of */=>@|) to entries
@@ -450,7 +663,7 @@ pub struct Args {
     pub time: Option<TimeField>,
 
     /// Select the timestamp format used by -l
-    #[arg(long = "time-style", value_name = "STYLE")]
+    #[arg(long = "time-style", value_name = "STYLE", value_parser = Checked(lenient_time_style), allow_hyphen_values = true)]
     pub time_style: Option<TimeStyle>,
 
     /// Like -l --time-style=full-iso
@@ -562,12 +775,71 @@ pub fn write_completions(shell: clap_complete::Shell, out: &mut dyn std::io::Wri
     clap_complete::generate(shell, &mut Args::command(), "eka", out);
 }
 
+/// Prints a command-line error the way GNU ls does and exits. A word that is
+/// not an option, or an option without its argument, is trouble (2); a bad
+/// word for an option with a list of choices is an error of the value (1).
+fn exit_with_usage_error(error: &clap::Error) -> ! {
+    use clap::error::{ContextKind, ContextValue};
+    let word = |kind| match error.get(kind) {
+        Some(ContextValue::String(text)) => Some(text.clone()),
+        _ => None,
+    };
+    let program = std::env::args_os()
+        .next()
+        .map_or_else(|| "eka".to_string(), |a| a.to_string_lossy().into_owned());
+    let (message, code, try_help) = if let Some(custom) = word(ContextKind::Custom) {
+        let code = if error.kind() == ErrorKind::InvalidValue {
+            1
+        } else {
+            2
+        };
+        let listed = custom.contains("\nValid arguments are:");
+        (format!("eka: {custom}"), code, listed)
+    } else {
+        let mut arg = word(ContextKind::InvalidArg).unwrap_or_default();
+        // clap leaves out the `=value` of an unknown option
+        if error.kind() == ErrorKind::UnknownArgument
+            && let Some(typed) = std::env::args().find(|a| a.starts_with(&arg))
+        {
+            arg = typed;
+        }
+        let name = arg.split_whitespace().next().unwrap_or("").to_string();
+        match error.kind() {
+            ErrorKind::UnknownArgument if name.starts_with("--") => {
+                (format!("{program}: unrecognized option '{arg}'"), 2, true)
+            }
+            ErrorKind::UnknownArgument => {
+                let letter = name.trim_start_matches('-').chars().next().unwrap_or('-');
+                (format!("{program}: invalid option -- '{letter}'"), 2, true)
+            }
+            // The option that lacks its argument ends the command line, and
+            // clap names it by its long form even when it was given short
+            ErrorKind::InvalidValue if name.starts_with('-') => {
+                let last = std::env::args().next_back().unwrap_or_default();
+                let message = if last.starts_with("--") {
+                    format!("{program}: option '{last}' requires an argument")
+                } else {
+                    let letter = last.chars().next_back().unwrap_or('-');
+                    format!("{program}: option requires an argument -- '{letter}'")
+                };
+                (message, 2, true)
+            }
+            _ => error.exit(),
+        }
+    };
+    eprintln!("{message}");
+    if try_help {
+        eprintln!("Try '{program} --help' for more information.");
+    }
+    std::process::exit(code);
+}
+
 impl Args {
     /// Parses the command line (or exits with the usage error). Options that
     /// compete for the same setting are resolved so that the last one wins,
     /// as in GNU ls.
     pub fn parse_resolved() -> Self {
-        Self::from_args(std::env::args_os()).unwrap_or_else(|e| e.exit())
+        Self::from_args(std::env::args_os()).unwrap_or_else(|e| exit_with_usage_error(&e))
     }
 
     pub fn from_args<I, T>(args: I) -> Result<Self, clap::Error>
@@ -578,6 +850,11 @@ impl Args {
         let matches = Self::command().try_get_matches_from(args)?;
         let mut parsed = Self::from_arg_matches(&matches)?;
         parsed.resolve(&matches);
+        if parsed.is_long()
+            && let Some(TimeStyle::Bad(message)) = &parsed.time_style
+        {
+            return Err(gnu_error(ErrorKind::ValueValidation, message.clone()));
+        }
         Ok(parsed)
     }
 

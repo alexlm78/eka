@@ -5,6 +5,31 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.27] - 2026-11-30
+
+### Fixed
+
+- A command line that `ls` refuses now gets GNU's message and exit status.
+  `--bogus` prints `unrecognized option '--bogus'`, `-z` `invalid option --
+  'z'`, a missing argument `option requires an argument -- 'I'`, each with the
+  `Try 'eka --help' for more information.` line (status 2). A bad word for an
+  option with a list of choices (`--sort`, `--format`, `--color`, `--time`,
+  `--indicator-style`, `--hyperlink`, `--quoting-style`) prints `invalid
+  argument 'x' for '--sort'` and the list of valid arguments, or `ambiguous
+  argument` when it matches several (status 1). `-w` and `-T` say `invalid
+  line width` and `invalid tab size`, and a number too big means no limit;
+  `--block-size` says `invalid suffix in` or `invalid --block-size argument`;
+  `--time-style` lists its styles. The quotes are curly in a UTF-8 locale.
+  Before, clap's own messages came out, always with status 2.
+- `--time-style` is checked only for a long listing, as in GNU, accepts any
+  unambiguous prefix (`--time-style=loc`) and the `posix-` forms.
+- `--color` and `--hyperlink` accept `yes`, `force`, `no`, `none`, `tty` and
+  `if-tty`; `--color` had no such words.
+- `-w`, `-T` and `--time-style` take a value that starts with a dash.
+- A locale that is set but not installed (`LC_ALL=xx_XX.UTF-8`) now acts as
+  the `C` locale, as libc does: names above ASCII are escaped and names sort
+  bytewise. Before, eka assumed the name was installed.
+
 ## [0.5.25] - 2026-11-29
 
 ### Fixed

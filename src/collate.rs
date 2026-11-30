@@ -73,17 +73,11 @@ pub struct CollationKey {
     raw: Vec<u8>,
 }
 
-/// Whether the environment asks for a collating locale: `LC_ALL`, then
-/// `LC_COLLATE`, then `LANG`, the first one that is set and not empty
+/// Whether the environment selects a collating locale (an installed one that
+/// is not `C`): `LC_ALL`, then `LC_COLLATE`, then `LANG`
 pub fn enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
-    *ENABLED.get_or_init(|| {
-        let value = ["LC_ALL", "LC_COLLATE", "LANG"]
-            .iter()
-            .filter_map(|name| std::env::var(name).ok())
-            .find(|v| !v.is_empty());
-        value.is_some_and(|v| is_collating(&v))
-    })
+    *ENABLED.get_or_init(|| is_collating(crate::locale::collate()))
 }
 
 fn is_collating(locale: &str) -> bool {

@@ -1164,3 +1164,80 @@ fn gnu_last_option_wins() {
         ],
     );
 }
+
+/// What a command line that ls refuses prints, with the program name taken out
+fn refusal(output: &std::process::Output, program: &str) -> (Option<i32>, String) {
+    let basename = std::path::Path::new(program)
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    let stderr = text(&output.stderr)
+        .replace(program, "PROG")
+        .replace(&basename, "PROG");
+    (output.status.code(), stderr)
+}
+
+#[test]
+fn gnu_command_line_errors_read_the_same() {
+    need_gnu!();
+    let f = standard_tree();
+    let eka_path = env!("CARGO_BIN_EXE_eka");
+    let gnu_path = ls_path();
+    for args in [
+        &["--bogus"][..],
+        &["--bogus=1"],
+        &["-z"],
+        &["-lz"],
+        &["-w", "abc"],
+        &["-w", "-1"],
+        &["-T", "abc"],
+        &["-I"],
+        &["--ignore"],
+        &["--sort=foo"],
+        &["--sort=n"],
+        &["--sort="],
+        &["--format=foo"],
+        &["--color=foo"],
+        &["--indicator-style=x"],
+        &["--time=x"],
+        &["--hyperlink=x"],
+        &["-l", "--time-style=foo"],
+        &["--block-size=zz"],
+        &["--block-size="],
+        &["--block-size=K2"],
+    ] {
+        let gnu = sys_ls(&f, args);
+        if args[0] == "--hyperlink=x" && gnu.status.success() {
+            continue; // before coreutils 8.28 there was no such option
+        }
+        let ours = eka(&f, args);
+        assert_eq!(
+            refusal(&ours, eka_path),
+            refusal(&gnu, &gnu_path),
+            "{args:?}"
+        );
+    }
+    // GNU ls may list more styles than eka does (`c-maybe`): compare the lead
+    let args = ["--quoting-style=x"];
+    let theirs = refusal(&sys_ls(&f, &args), &gnu_path);
+    let ours = refusal(&eka(&f, &args), eka_path);
+    assert_eq!(theirs.0, ours.0);
+    assert_eq!(theirs.1.lines().next(), ours.1.lines().next());
+    // the time style is checked only for a long listing
+    assert!(sys_ls(&f, &["--time-style=foo"]).status.success());
+    assert!(eka(&f, &["--time-style=foo"]).status.success());
+}
+
+#[test]
+fn gnu_uninstalled_locale_falls_back_to_c() {
+    need_gnu!();
+    let f = Fixture::new();
+    for (i, name) in ["b", "caf\u{e9}", "B", "\u{e4}x"].iter().enumerate() {
+        f.file(name, 1, day(i as i64 + 1));
+    }
+    let env = [("LC_ALL", "zz_ZZ.UTF-8")];
+    for args in [&["-q"][..], &["-b"], &["-Q"], &["-1"], &["-C", "-w", "200"]] {
+        let gnu = sys_ls_env(&f, args, &env);
+        let ours = eka_env(&f, args, &env);
+        assert_eq!(text(&ours.stdout), text(&gnu.stdout), "{args:?}");
+    }
+}

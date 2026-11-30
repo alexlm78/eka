@@ -9,6 +9,7 @@ mod formatter;
 mod glob;
 mod hyperlink;
 mod layout;
+mod locale;
 mod quoting;
 mod types;
 
