@@ -91,8 +91,11 @@ In order of value:
       (`tests/differential.rs`, `.github/workflows/nightly.yml`).
 - [x] Parity of error messages and exit status (permissions, `--`, loops,
       command-line errors). Done in 0.5.27.
-- [ ] Benchmarks against `ls` and `eza` on 100,000 files; parallelize only
-      what measures slower.
+- [x] Benchmarks against `ls` and `eza` (`scripts/bench.sh`); the per-entry
+      `stat` and extended attribute calls run on threads for large
+      directories. Done in 0.5.33. Left on purpose: dropping `chrono` (local
+      time zones without `unsafe` would mean parsing the TZif files by hand;
+      it is not a hot spot) and the memory of `-R`.
 - [x] A locale that is set but not installed falls back to `C`, as in GNU.
       Done in 0.5.27.
 - [x] Property tests on `quoting`: no raw control character reaches a terminal.

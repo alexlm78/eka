@@ -5,6 +5,18 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.33] - 2026-12-01
+
+### Changed
+
+- The long format of a large directory is about 40% faster (20,000 files:
+  155 ms to 88 ms on macOS). The `stat` of each entry and, on macOS, the
+  extended attribute lookup behind the `@` marker now run on up to 8 threads
+  when a directory has 512 entries or more; the output and the order of the
+  error messages do not change. Small directories stay on one thread.
+- `chrono` is built without its default features (only `clock` and `std`),
+  which drops its optional dependencies.
+
 ## [0.5.31] - 2026-12-01
 
 ### Added

@@ -1,6 +1,6 @@
 [package]
 name = "eka-ls"
-version = "0.5.31"
+version = "0.5.33"
 edition = "2024"
 rust-version = "1.88"
 description = "A modern replacement for ls with GNU-compatible output (installs the eka command)"
@@ -15,7 +15,7 @@ categories = ["command-line-utilities", "filesystem"]
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }
-chrono = "0.4"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 uzers = "0.12.2"
 terminal_size = "0.4.4"
 xattr = "1.6.1"

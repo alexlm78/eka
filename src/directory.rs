@@ -56,6 +56,7 @@ pub fn read_directory(
     }
 
     let lazy = !needs_metadata(args);
+    let mut listed: Vec<fs::DirEntry> = Vec::new();
     for entry in fs::read_dir(path)? {
         let entry = match entry {
             Ok(e) => e,
@@ -67,14 +68,12 @@ pub fn read_directory(
         };
         // Names are filtered before any system call, so hidden and ignored
         // entries never cost a stat
-        if !name_listed(entry.file_name().as_bytes(), args) {
-            continue;
+        if name_listed(entry.file_name().as_bytes(), args) {
+            listed.push(entry);
         }
-        let built = if lazy {
-            FileEntry::from_dir_entry(&entry)
-        } else {
-            FileEntry::with_name(entry.path(), entry.file_name(), args.dereference())
-        };
+    }
+    let built_all = build_entries(&listed, lazy, args.dereference());
+    for (entry, built) in listed.iter().zip(built_all) {
         match built {
             Ok(fe) => {
                 if fe.unreadable {
@@ -100,6 +99,41 @@ pub fn read_directory(
 
     sort_entries_with(&mut file_entries, args, collate::enabled());
     Ok(file_entries)
+}
+
+/// Builds the entry of every directory item, in the same order. Each one costs
+/// a `stat`, so a large directory is split over several threads.
+fn build_entries(listed: &[fs::DirEntry], lazy: bool, deref: bool) -> Vec<io::Result<FileEntry>> {
+    const PARALLEL_FROM: usize = 512;
+    let one = |entry: &fs::DirEntry| {
+        if lazy {
+            FileEntry::from_dir_entry(entry)
+        } else {
+            FileEntry::with_name(entry.path(), entry.file_name(), deref)
+        }
+    };
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    if lazy || listed.len() < PARALLEL_FROM || threads < 2 {
+        return listed.iter().map(one).collect();
+    }
+    let chunk = listed.len().div_ceil(threads.min(8));
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = listed
+            .chunks(chunk)
+            .map(|part| scope.spawn(move || part.iter().map(one).collect::<Vec<_>>()))
+            .collect();
+        handles
+            .into_iter()
+            .zip(listed.chunks(chunk))
+            .flat_map(|(h, part)| {
+                h.join().unwrap_or_else(|_| {
+                    part.iter()
+                        .map(|_| Err(io::Error::other("thread failed")))
+                        .collect()
+                })
+            })
+            .collect()
+    })
 }
 
 /// Whether an entry named `name` remains after visibility and name-pattern

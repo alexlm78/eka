@@ -223,9 +223,9 @@ Measured with `scripts/bench.sh` (hyperfine, 15 runs) on an Apple M-series Mac w
 
 | Case | eka | GNU ls | BSD ls | eza |
 |------|-----|--------|--------|-----|
-| `-1`, 20,000 files | **22 ms**, 15 MB | 67 ms, 8 MB | 88 ms, 4 MB | 137 ms, 48 MB |
-| `-l`, 20,000 files | **85 ms**, 22 MB | 133 ms, 9 MB | 214 ms, 10 MB | 497 ms, 101 MB |
-| `-R`, 2,200 directories | 74 ms, 14 MB | 74 ms, 2 MB | 228 ms, 1 MB | 202 ms, 8 MB |
+| `-1`, 20,000 files | **26 ms**, 20 MB | 64 ms, 8 MB | 82 ms, 4 MB | 131 ms, 46 MB |
+| `-l`, 20,000 files | **88 ms**, 28 MB | 137 ms, 8 MB | 218 ms, 10 MB | 466 ms, 98 MB |
+| `-R`, 2,200 directories | 69 ms, 16 MB | **62 ms**, 2 MB | 185 ms, 1 MB | 187 ms, 8 MB |
 | start-up, 30 files | 4.5 ms, 6 MB | 3.2 ms, 2 MB | 2.3 ms, 1 MB | 8.7 ms, 7 MB |
 
 Eka is faster than the others on large flat listings and ties GNU ls on recursion, but it **uses more memory** (it keeps every entry of a directory before sorting, where `ls` streams the unsorted case) and **starts slower** than the C implementations (a Rust program that does nothing starts in about 2.6 ms on this machine; the remaining ~2 ms is eka's option parsing and set-up). Results depend on the file system and on the cache; run `scripts/bench.sh` to measure your own.

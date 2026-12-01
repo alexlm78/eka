@@ -318,16 +318,7 @@ impl<'a> Formatter<'a> {
 
         // The marker column exists only when some entry has a marker, so a
         // listing without extended attributes or ACLs is unchanged
-        let markers: Vec<&str> = entries
-            .iter()
-            .map(|e| {
-                if e.unreadable {
-                    ""
-                } else {
-                    crate::attrs::marker(&e.path)
-                }
-            })
-            .collect();
+        let markers = markers_of(entries);
         let marker_column = markers.iter().any(|m| !m.is_empty());
 
         for ((entry, row), marker) in entries.iter().zip(&rows).zip(&markers) {
@@ -556,6 +547,36 @@ impl<'a> Formatter<'a> {
             |g| g.name().to_string_lossy().into_owned(),
         )
     }
+}
+
+/// The extended attribute marker of every entry. Each one costs a system
+/// call, so a large listing reads them on several threads.
+fn markers_of(entries: &[FileEntry]) -> Vec<&'static str> {
+    const PARALLEL_FROM: usize = 512;
+    let one = |e: &FileEntry| {
+        if e.unreadable {
+            ""
+        } else {
+            crate::attrs::marker(&e.path)
+        }
+    };
+    let threads = std::thread::available_parallelism().map_or(1, usize::from);
+    if entries.len() < PARALLEL_FROM || threads < 2 {
+        return entries.iter().map(one).collect();
+    }
+    let chunk = entries.len().div_ceil(threads.min(8));
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = entries
+            .chunks(chunk)
+            .map(|part| scope.spawn(move || part.iter().map(one).collect::<Vec<_>>()))
+            .collect();
+        handles
+            .into_iter()
+            .zip(entries.chunks(chunk))
+            // a thread that died leaves its entries without a marker
+            .flat_map(|(h, part)| h.join().unwrap_or_else(|_| vec![""; part.len()]))
+            .collect()
+    })
 }
 
 fn write_padded(out: &mut impl Write, value: &str, width: usize) -> io::Result<()> {
