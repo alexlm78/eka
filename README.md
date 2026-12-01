@@ -240,6 +240,7 @@ Eka is faster than the others on large flat listings and ties GNU ls on recursio
 - **Quoting outside UTF-8:** in the `C` and `POSIX` locales (also when no locale is set) eka, like GNU, treats every byte above ASCII as unprintable: `-b`, `-Q` and the shell-escape styles write it in octal (`"caf\303\251"`), `-q` shows one `?` per byte, and it takes no column. In another locale whose character set is not UTF-8 (such as `en_US.ISO-8859-1`) GNU decides by the character set; eka treats the name as UTF-8 there. A locale that is set but not installed acts as `C`, in the character classes and in the sort order, as it does in libc.
 - With `--quoting-style=shell`, a name whose only special character is a control character is quoted by eka and left bare by GNU.
 - Bidirectional overrides (such as U+202E) are always treated as unprintable. GNU decides by locale, and in a UTF-8 locale it prints them as they are.
+- **Raw tabs and `-w 0`:** a tab in a name takes the columns of a tab stop in GNU `ls` and is measured differently in the column layouts, and a newline that `--zero` prints as it is has a width there that `--sort=width` does not reproduce. With `-w 0` and a column or comma format GNU prints a newline in a name as it is, where eka prints `?` (also in the other widths and in `-1` and `-l`, as GNU does).
 - **Month names:** with the default `locale` time style, GNU takes the month names from the `LC_TIME` data of the C library (`März`, `déc.`, `3月`) and the date layout from its translations. Eka always prints the English abbreviations of the `C` locale, which is what GNU prints in `C` and `en_*`. The `iso`, `long-iso` and `full-iso` styles do not depend on the locale.
 - `total` counts 1 KiB blocks, as GNU does; the BSD/macOS `ls` counts 512-byte blocks.
 - **Attribute markers:** on macOS `-l` prints `@` after the mode of a file with extended attributes, like the system `ls`; the `+` for an ACL is not printed, because reading ACLs needs unsafe code. On Linux it prints `+` (POSIX ACL) and `.` (SELinux context), like GNU `ls`. The marker column is added only when some file in the listing has a marker, and the other files are padded.
@@ -286,7 +287,14 @@ The comparison tests run against `/bin/ls`. The BSD `ls` of macOS lacks many GNU
 EKA_TEST_LS=/opt/homebrew/bin/gls cargo test --test compat_ls
 ```
 
-CI runs the suite on Linux (GNU `ls`) and macOS, plus a dependency audit and a minimum-Rust-version build.
+A differential test compares eka with GNU `ls` on random trees and random option sets. It runs only when you say how many cases to try, and a failure prints the seed and the case:
+
+```bash
+EKA_TEST_LS=/opt/homebrew/bin/gls EKA_DIFF_CASES=1000 EKA_DIFF_SEED=7 cargo test --release --test differential
+EKA_DIFF_CASE=123 ...   # the same command, for one case of a failed run
+```
+
+CI runs the suite on Linux (GNU `ls`) and macOS, plus a dependency audit and a minimum-Rust-version build. A nightly workflow runs the differential test with a new seed on both systems.
 
 Requires Rust 1.88 or later (edition 2024 with let-chains) on macOS or Linux. The minimum is checked in CI (`rust-version` in `Cargo.toml`).
 

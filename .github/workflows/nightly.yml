@@ -1,0 +1,61 @@
+name: Nightly differential test
+
+# Compares eka with GNU ls on random trees and random option sets, with a new
+# seed every night. A failure prints the seed and the case number; run
+#   EKA_DIFF_SEED=<seed> EKA_DIFF_CASES=<cases> EKA_DIFF_CASE=<case> \
+#     EKA_TEST_LS=<path of GNU ls> cargo test --test differential
+# to repeat it. The workflow can also be started by hand with a seed.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Seed of the random generator (empty: one from the date)"
+        required: false
+      cases:
+        description: "Number of random cases"
+        required: false
+        default: "3000"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  differential:
+    name: differential (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install GNU ls on macOS
+        if: runner.os == 'macOS'
+        run: brew install coreutils
+      - name: Pick the GNU ls
+        run: |
+          if [ -x /usr/bin/gnuls ]; then
+            echo "EKA_TEST_LS=/usr/bin/gnuls" >> "$GITHUB_ENV"
+          elif [ -x "$(brew --prefix 2>/dev/null)/bin/gls" ]; then
+            echo "EKA_TEST_LS=$(brew --prefix)/bin/gls" >> "$GITHUB_ENV"
+          fi
+      - name: Random listings against GNU ls
+        env:
+          INPUT_SEED: ${{ inputs.seed }}
+          INPUT_CASES: ${{ inputs.cases }}
+        run: |
+          # The date makes the seed, so a night is easy to repeat
+          seed="${INPUT_SEED:-$(date -u +%Y%m%d)}"
+          export EKA_DIFF_SEED="$seed"
+          export EKA_DIFF_CASES="${INPUT_CASES:-3000}"
+          echo "ls: $EKA_TEST_LS, seed: $EKA_DIFF_SEED, cases: $EKA_DIFF_CASES"
+          "$EKA_TEST_LS" --version | head -n 1
+          cargo test --locked --release --test differential -- --nocapture

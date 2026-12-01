@@ -5,6 +5,47 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.29] - 2026-12-01
+
+### Added
+
+- A differential test (`tests/differential.rs`) that builds random trees and
+  random option sets and compares eka with GNU `ls`, in the `C` and `C.UTF-8`
+  locales. It runs only when `EKA_DIFF_CASES` is set; a failure prints the
+  seed and case number, and `EKA_DIFF_CASE` repeats one case. A nightly
+  workflow (`.github/workflows/nightly.yml`) runs 3000 cases with a new seed
+  on Ubuntu and macOS, and can be started by hand with a seed.
+- Property tests of the quoting: no style lets a control character, a bidi
+  override or a byte that is not UTF-8 reach a terminal when it escapes or
+  hides them, and every shell, C and `escape` quoting reads back as the name.
+
+### Fixed
+
+- `-q --quoting-style=shell` in the `C` locale left the bytes above ASCII
+  bare; they now become `?`, as in GNU (found by the property tests).
+- `-v` and `--sort=version` follow GNU's `filevercmp`: `~` sorts first, letters
+  before other characters (`a` before `-D_`), a leading dot first, and a file
+  suffix such as `.tar.gz` counts only when the rest ties.
+- `--zero` asks for one entry per line, unless a format option (`-C`, `-x`,
+  `-m`) comes after it, as in GNU.
+- In the escaping styles (`c`, `escape`, `locale`, `clocale`) the characters
+  that `-F` appends (`@ | = >`) and `--file-type` appends (`* @ | = >`) get a
+  backslash, and the shell styles quote a name with `@`. Directory headings
+  are left alone.
+- `--sort=width` counts the room GNU gives an unquoted name to line it up with
+  the quoted ones (in the long, `-C` and `-x` formats). A name written as `''`
+  by the shell-escape styles counts as quoted for that alignment.
+- With files and directories named on the command line, the files line up
+  with the quoted names of the directory operands too.
+- `-m` no longer pads the inode and size numbers.
+- `-p` marks the target of a link in `-l` only with `--group-directories-first`.
+- `-F` lists a link to a directory named on the command line as itself, as
+  `-l` does (`--file-type` and `-p` still follow it).
+- `-iL` shows the inode of what a link points to, and reports a link that
+  cannot be followed.
+- An entry of `.` that cannot be accessed is named without the `./` in the
+  message (`cannot access 'broken'`), as in GNU.
+
 ## [0.5.27] - 2026-11-30
 
 ### Fixed

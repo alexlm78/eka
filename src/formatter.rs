@@ -54,6 +54,7 @@ impl<'a> Formatter<'a> {
             quoter: Quoter::new(args.quoting_style(tty), args.hide_control(tty))
                 .with_utf8(crate::quoting::locale_is_utf8())
                 .with_c_locale(crate::quoting::locale_is_c())
+                .with_indicators(args.indicator_escapes())
                 .with_zero(args.zero),
             // GNU ls drops the tabs when the width is unlimited
             tab_size: if width == 0 { 0 } else { args.tab_size() },
@@ -81,12 +82,14 @@ impl<'a> Formatter<'a> {
         // GNU ls pads unquoted names in the column and long layouts only
         self.set_alignment(
             entries,
+            also,
             matches!(self.layout, Layout::Columns | Layout::Across),
         );
         match self.layout {
             Layout::Columns => self.write_grid(out, entries, inode_w, size_w, false),
             Layout::Across => self.write_grid(out, entries, inode_w, size_w, true),
-            Layout::Commas => self.write_commas(out, entries, inode_w, size_w),
+            // GNU ls does not pad the numbers between commas
+            Layout::Commas => self.write_commas(out, entries, 0, 0),
             Layout::Single | Layout::Long => {
                 for entry in entries {
                     self.write_cell(out, entry, inode_w, size_w)?;
@@ -179,17 +182,29 @@ impl<'a> Formatter<'a> {
 
     /// Display width of the cell `write_cell` produces
     fn cell_width(&self, entry: &FileEntry, inode_w: usize, size_w: usize) -> usize {
-        let inode = if self.args.inode { inode_w + 1 } else { 0 };
-        let size = if self.args.size { size_w + 1 } else { 0 };
+        // A width of 0 (the comma format) means the number is not padded
+        let inode = if self.args.inode {
+            inode_w.max(Self::inode_text(entry).len()) + 1
+        } else {
+            0
+        };
+        let size = if self.args.size {
+            size_w.max(self.allocated_size(entry).len()) + 1
+        } else {
+            0
+        };
         inode + size + self.name_cells(entry) + self.indicator(entry).len()
     }
 
     /// Records whether this listing mixes quoted and unquoted names
-    fn set_alignment(&self, entries: &[FileEntry], enabled: bool) {
+    fn set_alignment(&self, entries: &[FileEntry], also: &[FileEntry], enabled: bool) {
+        // The directory operands count too: GNU ls looks at every operand
+        // before it prints the files among them
         let mixed = enabled
             && self.quoter.aligns()
             && entries
                 .iter()
+                .chain(also)
                 .any(|e| self.quoter.is_quoted(e.name.as_bytes()));
         self.pad_unquoted.set(mixed);
     }
@@ -253,7 +268,7 @@ impl<'a> Formatter<'a> {
                 .unwrap_or(0),
         );
         let inode_w = self.inode_width(entries, also);
-        self.set_alignment(entries, true);
+        self.set_alignment(entries, also, true);
 
         // The marker column exists only when some entry has a marker, so a
         // listing without extended attributes or ACLs is unchanged
@@ -305,6 +320,12 @@ impl<'a> Formatter<'a> {
                 // GNU also classifies the target of a link: `link -> dir/`
                 if let Some(kind) = entry.target_type {
                     match self.args.indicator() {
+                        // with -p GNU knows the target only when it grouped directories first
+                        IndicatorStyle::Slash
+                            if kind.is_dir() && self.args.group_directories_first =>
+                        {
+                            out.write_all(b"/")?;
+                        }
                         IndicatorStyle::Classify => out.write_all(kind.indicator().as_bytes())?,
                         IndicatorStyle::FileType if kind.indicator() != "*" => {
                             out.write_all(kind.indicator().as_bytes())?;
@@ -929,7 +950,7 @@ mod tests {
         let out = String::from_utf8(render(&args, &[entry(b"f")], true)).unwrap();
         assert!(out.starts_with("-rw-r--r-- 1 1024 "));
         assert!(!out.contains(&NO_USER.to_string()));
-        assert!(!out.split(" f").next().unwrap().contains("  "));
+        // the date pads single-digit days, so the text after it is not checked
 
         let numeric = Args {
             numeric_uid_gid: true,

@@ -76,9 +76,12 @@ fn run(out: &mut impl Write, args: &Args) -> io::Result<i32> {
     // as themselves, first; directories are expanded afterwards.
     for path in &args.paths {
         let p = Path::new(path);
-        // A command-line symlink to a directory is followed unless -d or -l asks
-        // for the link itself; -H and -L always follow
-        let follows = args.dereference_cmdline() || (!args.directories && !args.is_long());
+        // A command-line symlink to a directory is followed unless -d, -l or -F
+        // (but not --file-type or -p) asks for the link itself; -H and -L
+        // always follow
+        let wants_link =
+            args.directories || args.is_long() || args.indicator() == cli::IndicatorStyle::Classify;
+        let follows = args.dereference_cmdline() || !wants_link;
         let meta = if follows {
             fs::metadata(p)
         } else {

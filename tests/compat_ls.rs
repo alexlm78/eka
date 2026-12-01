@@ -1241,3 +1241,215 @@ fn gnu_uninstalled_locale_falls_back_to_c() {
         assert_eq!(text(&ours.stdout), text(&gnu.stdout), "{args:?}");
     }
 }
+
+#[test]
+fn gnu_version_sort_follows_filevercmp() {
+    need_gnu!();
+    let f = Fixture::new();
+    let names = [
+        "a",
+        "-D_",
+        "_x",
+        "B",
+        "b",
+        "a1",
+        "a01",
+        "a2",
+        "a10",
+        "a1.txt",
+        "a1.tar.gz",
+        "a1.tar",
+        "a~",
+        "a1~",
+        "a.b",
+        "a-b",
+        "a_b",
+        "v1.2",
+        "v1.10",
+        "v1.2.3",
+        ".hidden",
+        ".h1",
+        ".h10",
+        "..x",
+        "1",
+        "01",
+        "001",
+        "10",
+        "9",
+        "x9y",
+        "x10y",
+        "x9",
+        "z.TXT",
+        "z.txt",
+        "~t",
+        "#h",
+    ];
+    for (i, name) in names.iter().enumerate() {
+        f.file(name, 1, day(i as i64));
+    }
+    assert_same(
+        &f,
+        &[
+            &["-v"],
+            &["-vr"],
+            &["-va"],
+            &["-1v", "--", "a", "-D_", "a1", "a01", "_x", "B"],
+            &["-vr", "--", "a", "-D_", "a1", "a01", "_x", "B"],
+        ],
+    );
+}
+
+#[test]
+fn gnu_zero_is_one_entry_per_line_unless_a_format_follows() {
+    need_gnu!();
+    need_option!("--zero");
+    let f = standard_tree();
+    assert_same(
+        &f,
+        &[
+            &["--zero"],
+            &["-C", "--zero"],
+            &["--zero", "-C"],
+            &["-x", "--zero"],
+            &["-m", "--zero"],
+            &["--zero", "-m"],
+            &["-l", "--zero"],
+            &["--zero", "-l"],
+            &["-F", "--zero", "-C"],
+        ],
+    );
+}
+
+#[test]
+fn gnu_indicator_characters_in_names_are_escaped_or_quoted() {
+    need_gnu!();
+    let f = Fixture::new();
+    for (i, name) in ["a*", "b@", "c|", "d=", "e>", "f#", "g%", "h^"]
+        .iter()
+        .enumerate()
+    {
+        f.file(name, 1, day(i as i64));
+    }
+    let mut cases: Vec<Vec<String>> = Vec::new();
+    for indicator in ["-F", "--file-type", "-p", "--indicator-style=slash", "-1"] {
+        for style in [
+            "c",
+            "escape",
+            "locale",
+            "clocale",
+            "shell",
+            "shell-always",
+            "shell-escape",
+            "literal",
+        ] {
+            cases.push(vec![
+                "-1".into(),
+                indicator.into(),
+                format!("--quoting-style={style}"),
+            ]);
+        }
+    }
+    let refs: Vec<Vec<&str>> = cases
+        .iter()
+        .map(|c| c.iter().map(String::as_str).collect())
+        .collect();
+    let slices: Vec<&[&str]> = refs.iter().map(Vec::as_slice).collect();
+    assert_same(&f, &slices);
+}
+
+#[test]
+fn gnu_names_unreachable_with_dereference_are_reported_as_gnu_does() {
+    need_gnu!();
+    let f = Fixture::new();
+    f.link("nowhere", "top")
+        .dir("d/e")
+        .link("nowhere", "d/e/deep");
+    let (eka_path, gnu_path) = (env!("CARGO_BIN_EXE_eka"), ls_path());
+    for args in [
+        &["-L"][..],
+        &["-RL"],
+        &["-L", "."],
+        &["-L", "./"],
+        &["-RL", "d"],
+        &["-L", "top"],
+    ] {
+        let (ours, theirs) = (eka(&f, args), sys_ls(&f, args));
+        assert_eq!(
+            refusal(&ours, eka_path),
+            refusal(&theirs, &gnu_path),
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
+fn gnu_alignment_details_match() {
+    need_gnu!();
+    let f = Fixture::new();
+    f.file("a", 0, day(1))
+        .file("b", 5000, day(2))
+        .file("c", 100_000, day(3))
+        .file("d e", 1, day(4))
+        .dir("dir one")
+        .dir("dir")
+        .link("dir", "link")
+        .link("nowhere", "broken");
+    // -m does not pad the numbers; --sort=width counts the room an unquoted
+    // name gets for alignment; a quoted directory operand makes the files among
+    // the operands line up, and -p marks a link target only with
+    // --group-directories-first
+    assert_same(
+        &f,
+        &[
+            &["-m", "-s"],
+            &["-m", "-si"],
+            &["-m", "-s", "--quoting-style=shell-always"],
+            &["--sort=width", "-1", "--quoting-style=shell"],
+            &["--sort=width", "-C", "-w", "100", "--quoting-style=shell"],
+            &["--sort=width", "-o", "--quoting-style=shell"],
+            &["--sort=width", "-or", "--quoting-style=shell"],
+            &["-l", "--quoting-style=shell", "--", "a", "dir one"],
+            &["-C", "--quoting-style=shell", "--", "a", "dir one"],
+            &["-lp", "link"],
+            &["-lp", "--group-directories-first"],
+            &["-lF", "link"],
+        ],
+    );
+}
+
+#[test]
+fn gnu_dereference_inode_and_classify_operands_match() {
+    need_gnu!();
+    let f = Fixture::new();
+    f.file("f", 1, day(1))
+        .dir("d")
+        .link("f", "l")
+        .link("d", "ld")
+        .link("nowhere", "broken");
+    // -L shows the inode of the target, -F (but not -p or --file-type) lists a
+    // link to a directory as itself, and a heading does not escape the
+    // indicator characters
+    assert_same(
+        &f,
+        &[
+            &["-iL"],
+            &["-iL", "--", "l", "ld"],
+            &["-F", "ld"],
+            &["--file-type", "ld"],
+            &["-p", "ld"],
+            &["-F", "--", "ld", "l"],
+        ],
+    );
+    let g = Fixture::new();
+    g.dir("star*")
+        .file("star*/a", 1, day(1))
+        .file("x", 1, day(2));
+    assert_same(
+        &g,
+        &[
+            &["-R", "--file-type", "-b"],
+            &["-R", "-F", "--quoting-style=c"],
+            &["-R", "-F", "--quoting-style=shell-escape"],
+        ],
+    );
+}

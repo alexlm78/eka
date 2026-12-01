@@ -82,7 +82,7 @@ pub fn read_directory(
                     let why = fs::metadata(&fe.path)
                         .err()
                         .map_or_else(|| "unknown error".to_owned(), |e| io_message(&e));
-                    eprintln!("eka: cannot access {}: {why}", shown(&fe.path));
+                    eprintln!("eka: cannot access {}: {why}", shown_in(path, &fe.path));
                     *had_error = true;
                 }
                 file_entries.push(fe);
@@ -90,7 +90,7 @@ pub fn read_directory(
             Err(e) => {
                 eprintln!(
                     "eka: cannot access {}: {}",
-                    shown(&entry.path()),
+                    shown_in(path, &entry.path()),
                     io_message(&e)
                 );
                 *had_error = true;
@@ -141,10 +141,13 @@ pub fn needs_metadata(args: &Args) -> bool {
     args.is_long()
         || args.size
         || args.indicator() == crate::cli::IndicatorStyle::Classify // `*` needs the executable bit
-        // -L needs the type of what a link points to only to mark it or to
-        // recurse; a plain `ls -L` never stats, so it reports no broken link
+        // -L needs the type or inode of what a link points to only to mark it,
+        // to recurse or to show the inode; a plain `ls -L` never stats, so it
+        // reports no broken link
         || (args.dereference()
-            && (args.recursive || args.indicator() != crate::cli::IndicatorStyle::None))
+            && (args.recursive
+                || args.inode
+                || args.indicator() != crate::cli::IndicatorStyle::None))
         || color // executables are colored by mode, broken links need the target
         || args.group_directories_first // a symlink to a directory groups as a directory
         || matches!(args.sort_field(), SortField::Size | SortField::Time)
@@ -175,6 +178,18 @@ impl Ancestor {
 fn dir_id(path: &Path) -> io::Result<(u64, u64)> {
     let m = fs::metadata(path)?;
     Ok((m.dev(), m.ino()))
+}
+
+/// `shown` for an entry of the directory `dir`. As in GNU ls, the entries of
+/// `.` are named without the `./`
+pub fn shown_in(dir: &Path, path: &Path) -> String {
+    if dir.as_os_str() == "." {
+        // `./name` is `name`; strip_prefix would also drop a `./` inside the name
+        if let Ok(rest) = path.strip_prefix(dir) {
+            return shown(rest);
+        }
+    }
+    shown(path)
 }
 
 /// Quotes a path for a diagnostic so it cannot inject terminal escapes
@@ -302,57 +317,132 @@ fn width_of(args: &Args) -> impl Fn(&FileEntry) -> usize {
     let quoter = Quoter::new(args.quoting_style(tty), args.hide_control(tty))
         .with_utf8(crate::quoting::locale_is_utf8())
         .with_c_locale(crate::quoting::locale_is_c())
+        .with_indicators(args.indicator_escapes())
         .with_zero(args.zero);
-    move |e| name_width(&quoter.quote(e.name.as_bytes()))
+    // Where names line up, GNU gives an unquoted name the room of the quote it
+    // lacks, and counts it in the width
+    let aligned = quoter.aligns()
+        && matches!(
+            args.layout(tty),
+            crate::cli::Layout::Long | crate::cli::Layout::Columns | crate::cli::Layout::Across
+        );
+    move |e| {
+        let name = e.name.as_bytes();
+        let pad = usize::from(aligned && !quoter.is_quoted(name));
+        name_width(&quoter.quote(name)) + pad
+    }
 }
 
-/// Compares names using runs of ASCII digits as version numbers.
+/// Compares names the way GNU `ls -v` does (gnulib `filevercmp`): runs of
+/// digits compare as numbers, `~` sorts before everything, letters before
+/// other characters, a leading dot first, and a file suffix such as `.tar.gz`
+/// counts only when the rest ties.
 pub fn version_cmp(a: &[u8], b: &[u8]) -> Ordering {
-    let mut ai = 0;
-    let mut bi = 0;
-    while ai < a.len() && bi < b.len() {
-        if a[ai].is_ascii_digit() && b[bi].is_ascii_digit() {
-            let a_end = a[ai..]
-                .iter()
-                .position(|byte| !byte.is_ascii_digit())
-                .map_or(a.len(), |offset| ai + offset);
-            let b_end = b[bi..]
-                .iter()
-                .position(|byte| !byte.is_ascii_digit())
-                .map_or(b.len(), |offset| bi + offset);
-            let a_digits = &a[ai..a_end];
-            let b_digits = &b[bi..b_end];
-            let a_significant = a_digits
-                .iter()
-                .position(|byte| *byte != b'0')
-                .unwrap_or(a_digits.len());
-            let b_significant = b_digits
-                .iter()
-                .position(|byte| *byte != b'0')
-                .unwrap_or(b_digits.len());
-            let a_value = &a_digits[a_significant..];
-            let b_value = &b_digits[b_significant..];
-            match a_value
-                .len()
-                .cmp(&b_value.len())
-                .then_with(|| a_value.cmp(b_value))
-            {
-                Ordering::Equal => {}
-                order => return order,
-            }
-            ai = a_end;
-            bi = b_end;
+    if a == b {
+        return Ordering::Equal;
+    }
+    // "" < "." < ".." < everything else
+    let special = |n: &[u8]| match n {
+        b"" => Some(0),
+        b"." => Some(1),
+        b".." => Some(2),
+        _ => None,
+    };
+    match (special(a), special(b)) {
+        (Some(x), Some(y)) => return x.cmp(&y),
+        (Some(_), None) => return Ordering::Less,
+        (None, Some(_)) => return Ordering::Greater,
+        (None, None) => {}
+    }
+    // A hidden file sorts before the others
+    let (hidden_a, hidden_b) = (a[0] == b'.', b[0] == b'.');
+    if hidden_a != hidden_b {
+        return if hidden_a {
+            Ordering::Less
         } else {
-            match a[ai].cmp(&b[bi]) {
-                Ordering::Equal => {
-                    ai += 1;
-                    bi += 1;
-                }
-                order => return order,
+            Ordering::Greater
+        };
+    }
+    let prefixes = verrevcmp(&a[..prefix_len(a)], &b[..prefix_len(b)]);
+    let result = if prefixes == Ordering::Equal {
+        verrevcmp(a, b)
+    } else {
+        prefixes
+    };
+    result.then_with(|| a.cmp(b))
+}
+
+/// Length of a name without its file suffix, a run of `.` + letter or `~`
+/// + letters, digits and `~`
+fn prefix_len(name: &[u8]) -> usize {
+    let mut prefix = 0;
+    let mut i = 0;
+    while i < name.len() {
+        i += 1;
+        prefix = i;
+        while i + 1 < name.len()
+            && name[i] == b'.'
+            && (name[i + 1].is_ascii_alphabetic() || name[i + 1] == b'~')
+        {
+            i += 2;
+            while i < name.len() && (name[i].is_ascii_alphanumeric() || name[i] == b'~') {
+                i += 1;
             }
         }
     }
-    a.cmp(b)
+    prefix
+}
+
+/// gnulib's `verrevcmp`
+fn verrevcmp(a: &[u8], b: &[u8]) -> Ordering {
+    let order = |c: u8| -> i32 {
+        if c.is_ascii_digit() {
+            0
+        } else if c.is_ascii_alphabetic() {
+            i32::from(c)
+        } else if c == b'~' {
+            -1
+        } else {
+            i32::from(c) + 256
+        }
+    };
+    let at = |n: &[u8], i: usize| n.get(i).copied().unwrap_or(0);
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() || j < b.len() {
+        let mut first_diff = 0;
+        while (i < a.len() && !a[i].is_ascii_digit()) || (j < b.len() && !b[j].is_ascii_digit()) {
+            let x = if i == a.len() { 0 } else { order(a[i]) };
+            let y = if j == b.len() { 0 } else { order(b[j]) };
+            if x != y {
+                return x.cmp(&y);
+            }
+            i += 1;
+            j += 1;
+        }
+        while at(a, i) == b'0' {
+            i += 1;
+        }
+        while at(b, j) == b'0' {
+            j += 1;
+        }
+        while at(a, i).is_ascii_digit() && at(b, j).is_ascii_digit() {
+            if first_diff == 0 {
+                first_diff = i32::from(a[i]) - i32::from(b[j]);
+            }
+            i += 1;
+            j += 1;
+        }
+        if at(a, i).is_ascii_digit() {
+            return Ordering::Greater;
+        }
+        if at(b, j).is_ascii_digit() {
+            return Ordering::Less;
+        }
+        if first_diff != 0 {
+            return first_diff.cmp(&0);
+        }
+    }
+    Ordering::Equal
 }
 
 /// The name from its last dot on, dot included (empty when there is none), as

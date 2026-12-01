@@ -140,6 +140,10 @@ pub struct Quoter {
     /// The locale is `C` or `POSIX`: names are bytes, and those above ASCII
     /// are unprintable
     c_locale: bool,
+    /// Characters that get a backslash in the styles that escape: the
+    /// indicators `-F` and `--file-type` append, which would otherwise be
+    /// ambiguous (GNU ls does this)
+    indicators: &'static [u8],
 }
 
 impl Quoter {
@@ -150,7 +154,14 @@ impl Quoter {
             utf8: false,
             raw_newline: false,
             c_locale: false,
+            indicators: b"",
         }
+    }
+
+    /// Escapes the characters of `indicators` in the escaping styles
+    pub fn with_indicators(mut self, indicators: &'static [u8]) -> Self {
+        self.indicators = indicators;
+        self
     }
 
     /// With `--zero` entries end at a NUL, so a newline in a name is safe
@@ -175,16 +186,16 @@ impl Quoter {
     pub fn quote(&self, name: &[u8]) -> Vec<u8> {
         match self.style {
             QuotingStyle::Literal => self.literal(name),
-            QuotingStyle::Escape => escape(name, true, self.c_locale),
-            QuotingStyle::C => c_style(name, self.c_locale),
+            QuotingStyle::Escape => escape(name, true, self.c_locale, self.indicators),
+            QuotingStyle::C => c_style(name, self.c_locale, self.indicators),
             QuotingStyle::Locale if self.utf8 => {
-                custom(name, "\u{2018}", "\u{2019}", self.c_locale)
+                custom(name, "\u{2018}", "\u{2019}", self.c_locale, self.indicators)
             }
-            QuotingStyle::Locale => custom(name, "'", "'", self.c_locale),
+            QuotingStyle::Locale => custom(name, "'", "'", self.c_locale, self.indicators),
             QuotingStyle::Clocale if self.utf8 => {
-                custom(name, "\u{2018}", "\u{2019}", self.c_locale)
+                custom(name, "\u{2018}", "\u{2019}", self.c_locale, self.indicators)
             }
-            QuotingStyle::Clocale => c_style(name, self.c_locale),
+            QuotingStyle::Clocale => c_style(name, self.c_locale, self.indicators),
             QuotingStyle::Shell => self.shell(name, false, false),
             QuotingStyle::ShellAlways => self.shell(name, true, false),
             QuotingStyle::ShellEscape => self.shell(name, false, true),
@@ -195,17 +206,20 @@ impl Quoter {
     /// Quotes a directory heading. Like GNU ls, the escape style does not
     /// escape spaces there (it does in file names).
     pub fn quote_heading(&self, name: &[u8]) -> Vec<u8> {
+        // The indicators are appended to file names only, so none is escaped
+        let mut plain = *self;
+        plain.indicators = b"";
         match self.style {
-            QuotingStyle::Escape => escape(name, false, self.c_locale),
-            _ => self.quote(name),
+            QuotingStyle::Escape => escape(name, false, self.c_locale, b""),
+            _ => plain.quote(name),
         }
     }
 
     /// Whether `quote(name)` starts with a quote that other names in the
     /// listing may not have. Used to align unquoted names, as GNU ls does.
     pub fn is_quoted(&self, name: &[u8]) -> bool {
-        matches!(self.style, QuotingStyle::Shell | QuotingStyle::ShellEscape)
-            && needs_shell_quotes(name, self.c_locale)
+        // A bare name never starts with a quote, since it would need one itself
+        self.aligns() && matches!(self.quote(name).first(), Some(b'\'' | b'"'))
     }
 
     /// True for the styles where quoted and unquoted names mix in one listing
@@ -237,9 +251,12 @@ impl Quoter {
         let has_unprintable = pieces(name, self.c_locale).any(|p| !p.is_printable());
         // The escaping styles quote a name with unprintable bytes, even ones
         // that the plain shell style leaves bare
-        let quoted = needs_shell_quotes(name, self.c_locale) || (escape && has_unprintable);
+        let quoted =
+            needs_shell_quotes(name, self.c_locale, self.indicators) || (escape && has_unprintable);
         if !always && !quoted {
-            return name.to_vec();
+            // A bare name is the literal one: with -q the bytes that the shell
+            // style leaves alone in the C locale still become `?`
+            return self.literal(name);
         }
         let mut out = Vec::with_capacity(name.len() + 2);
         if !has_unprintable && uses_double_quotes(name) {
@@ -298,24 +315,25 @@ fn uses_double_quotes(name: &[u8]) -> bool {
 }
 
 /// Whether the shell styles must quote this name
-fn needs_shell_quotes(name: &[u8], c_locale: bool) -> bool {
+fn needs_shell_quotes(name: &[u8], c_locale: bool, indicators: &[u8]) -> bool {
     if name.is_empty() || matches!(name[0], b'#' | b'~') {
         return true;
     }
     pieces(name, c_locale).any(|p| match p {
-        Piece::Ch(c) => !printable(c) || SHELL_SPECIAL.contains(&c),
+        Piece::Ch(c) => !printable(c) || SHELL_SPECIAL.contains(&c) || is_indicator(c, indicators),
         Piece::Bad(_) => true,
         // GNU leaves the high bytes of the C locale bare in the shell style
         Piece::Byte(_) => false,
     })
 }
 
-fn escape(name: &[u8], escape_space: bool, c_locale: bool) -> Vec<u8> {
+fn escape(name: &[u8], escape_space: bool, c_locale: bool, extra: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(name.len());
     for p in pieces(name, c_locale) {
         match p {
             Piece::Ch('\\') => out.extend_from_slice(b"\\\\"),
             Piece::Ch(' ') if escape_space => out.extend_from_slice(b"\\ "),
+            Piece::Ch(c) if is_indicator(c, extra) => out.extend_from_slice(&[b'\\', c as u8]),
             p if p.is_printable() => push_piece_raw(&mut out, p),
             p => push_escape(&mut out, p),
         }
@@ -323,12 +341,13 @@ fn escape(name: &[u8], escape_space: bool, c_locale: bool) -> Vec<u8> {
     out
 }
 
-fn c_style(name: &[u8], c_locale: bool) -> Vec<u8> {
+fn c_style(name: &[u8], c_locale: bool, extra: &[u8]) -> Vec<u8> {
     let mut out = vec![b'"'];
     for p in pieces(name, c_locale) {
         match p {
             Piece::Ch('"') => out.extend_from_slice(b"\\\""),
             Piece::Ch('\\') => out.extend_from_slice(b"\\\\"),
+            Piece::Ch(c) if is_indicator(c, extra) => out.extend_from_slice(&[b'\\', c as u8]),
             p if p.is_printable() => push_piece_raw(&mut out, p),
             p => push_escape(&mut out, p),
         }
@@ -337,9 +356,14 @@ fn c_style(name: &[u8], c_locale: bool) -> Vec<u8> {
     out
 }
 
+/// Whether `c` is one of the indicator characters to escape
+fn is_indicator(c: char, extra: &[u8]) -> bool {
+    c.is_ascii() && extra.contains(&(c as u8))
+}
+
 /// `left` and `right` quotes around the name with the C escapes; the right
 /// quote and the backslash are escaped, as in GNU's `locale` style
-fn custom(name: &[u8], left: &str, right: &str, c_locale: bool) -> Vec<u8> {
+fn custom(name: &[u8], left: &str, right: &str, c_locale: bool, extra: &[u8]) -> Vec<u8> {
     let mut out = left.as_bytes().to_vec();
     let mut buf = [0u8; 4];
     for p in pieces(name, c_locale) {
@@ -349,6 +373,7 @@ fn custom(name: &[u8], left: &str, right: &str, c_locale: bool) -> Vec<u8> {
                 out.extend_from_slice(right.as_bytes());
             }
             Piece::Ch('\\') => out.extend_from_slice(b"\\\\"),
+            Piece::Ch(c) if is_indicator(c, extra) => out.extend_from_slice(&[b'\\', c as u8]),
             p if p.is_printable() => push_piece_raw(&mut out, p),
             p => push_escape(&mut out, p),
         }
@@ -675,6 +700,269 @@ mod tests {
                 !String::from_utf8_lossy(&out).contains('\u{202e}'),
                 "{style:?}"
             );
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Property tests. A small xorshift generator keeps them free of
+    // dependencies and reproducible: a failure prints the name and the seed.
+
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+
+        fn below(&mut self, n: usize) -> usize {
+            (self.next() % n as u64) as usize
+        }
+    }
+
+    /// Pieces that make names hard to quote: shell specials, controls, escape
+    /// introducers, multibyte characters, bidi overrides, C1 controls and
+    /// bytes that are not UTF-8
+    const PARTS: &[&[u8]] = &[
+        b"a",
+        b"Z",
+        b"0",
+        b".",
+        b"-",
+        b"~",
+        b"#",
+        b" ",
+        b"'",
+        b"\"",
+        b"\\",
+        b"$",
+        b"`",
+        b"!",
+        b"*",
+        b"?",
+        b"[",
+        b"{",
+        b"=",
+        b"&",
+        b"|",
+        b";",
+        b"<",
+        b">",
+        b"(",
+        b")",
+        b"\n",
+        b"\t",
+        b"\r",
+        b"\x07",
+        b"\x08",
+        b"\x1b",
+        b"\x7f",
+        b"\x00",
+        "\u{e9}".as_bytes(),
+        "\u{65e5}".as_bytes(),
+        "\u{202e}".as_bytes(),
+        "\u{85}".as_bytes(),
+        "\u{2028}".as_bytes(),
+        "\u{1f600}".as_bytes(),
+        b"\xff",
+        b"\xc3",
+        b"\x80",
+    ];
+
+    fn random_name(rng: &mut Rng) -> Vec<u8> {
+        let mut name = Vec::new();
+        for _ in 0..rng.below(9) {
+            name.extend_from_slice(PARTS[rng.below(PARTS.len())]);
+        }
+        name
+    }
+
+    const STYLES: [QuotingStyle; 9] = [
+        QuotingStyle::Literal,
+        QuotingStyle::Shell,
+        QuotingStyle::ShellAlways,
+        QuotingStyle::ShellEscape,
+        QuotingStyle::ShellEscapeAlways,
+        QuotingStyle::C,
+        QuotingStyle::Locale,
+        QuotingStyle::Clocale,
+        QuotingStyle::Escape,
+    ];
+
+    fn quoters(style: QuotingStyle, hide: bool) -> Vec<(String, Quoter)> {
+        let mut all = Vec::new();
+        for (utf8, c_locale) in [(false, false), (true, false), (false, true)] {
+            let quoter = Quoter::new(style, hide)
+                .with_utf8(utf8)
+                .with_c_locale(c_locale);
+            all.push((
+                format!("{style:?} hide={hide} utf8={utf8} c={c_locale}"),
+                quoter,
+            ));
+        }
+        all
+    }
+
+    /// Reads one shell word the way `sh` does, for the quoting the styles emit
+    fn unshell(word: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < word.len() {
+            match word[i] {
+                b'\'' => {
+                    i += 1;
+                    while word[i] != b'\'' {
+                        out.push(word[i]);
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                b'"' => {
+                    i += 1;
+                    while word[i] != b'"' {
+                        out.push(word[i]);
+                        i += 1;
+                    }
+                    i += 1;
+                }
+                b'$' if word.get(i + 1) == Some(&b'\'') => {
+                    i += 2;
+                    while word[i] != b'\'' {
+                        i = unescape(word, i, &mut out);
+                    }
+                    i += 1;
+                }
+                b'\\' => {
+                    out.push(word[i + 1]);
+                    i += 2;
+                }
+                byte => {
+                    out.push(byte);
+                    i += 1;
+                }
+            }
+        }
+        out
+    }
+
+    /// Reads one character or backslash escape at `i`, returns the next index
+    fn unescape(word: &[u8], i: usize, out: &mut Vec<u8>) -> usize {
+        if word[i] != b'\\' {
+            out.push(word[i]);
+            return i + 1;
+        }
+        let simple = |b: u8| match b {
+            b'a' => Some(7),
+            b'b' => Some(8),
+            b't' => Some(9),
+            b'n' => Some(10),
+            b'v' => Some(11),
+            b'f' => Some(12),
+            b'r' => Some(13),
+            b'\\' | b'"' | b'\'' | b' ' => Some(b),
+            _ => None,
+        };
+        if let Some(byte) = simple(word[i + 1]) {
+            out.push(byte);
+            return i + 2;
+        }
+        let digits = std::str::from_utf8(&word[i + 1..i + 4]).unwrap();
+        out.push(u8::from_str_radix(digits, 8).unwrap());
+        i + 4
+    }
+
+    /// Reads a C-style string (`"..."`), or a bare backslash-escaped one
+    fn unc(text: &[u8], quoted: bool) -> Vec<u8> {
+        let inner = if quoted {
+            &text[1..text.len() - 1]
+        } else {
+            text
+        };
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < inner.len() {
+            i = unescape(inner, i, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn property_unprintable_characters_never_reach_the_terminal() {
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
+        for _ in 0..4000 {
+            let name = random_name(&mut rng);
+            for style in STYLES {
+                // These show names as they are unless told to hide the
+                // unprintable ones
+                let raw_unless_hidden = matches!(
+                    style,
+                    QuotingStyle::Literal | QuotingStyle::Shell | QuotingStyle::ShellAlways
+                );
+                for hide in [true, false] {
+                    if raw_unless_hidden && !hide {
+                        continue;
+                    }
+                    for (label, quoter) in quoters(style, hide) {
+                        let out = quoter.quote(&name);
+                        let shown = std::str::from_utf8(&out)
+                            .unwrap_or_else(|_| panic!("{label}: not UTF-8: {name:?} -> {out:?}"));
+                        assert!(
+                            shown.chars().all(printable),
+                            "{label}: {name:?} -> {shown:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn property_quoted_names_read_back_as_they_were() {
+        let mut rng = Rng(0xD1B5_4A32_D192_ED03);
+        for _ in 0..6000 {
+            let name = random_name(&mut rng);
+            let has_newline = name.contains(&b'\n');
+            for style in STYLES {
+                for (label, quoter) in quoters(style, false) {
+                    let out = quoter.quote(&name);
+                    let back = match style {
+                        QuotingStyle::ShellEscape | QuotingStyle::ShellEscapeAlways => {
+                            unshell(&out)
+                        }
+                        // a newline never stays in a name that is not escaped
+                        QuotingStyle::Shell | QuotingStyle::ShellAlways if !has_newline => {
+                            unshell(&out)
+                        }
+                        QuotingStyle::C => unc(&out, true),
+                        QuotingStyle::Escape => unc(&out, false),
+                        _ => continue,
+                    };
+                    assert_eq!(back, name, "{label}: {name:?} -> {out:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn property_a_hidden_name_has_one_question_mark_per_unprintable_piece() {
+        let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+        for _ in 0..3000 {
+            let name = random_name(&mut rng);
+            let quoter = Quoter::new(QuotingStyle::Literal, true).with_utf8(true);
+            let expected: Vec<u8> = pieces(&name, false)
+                .flat_map(|p| {
+                    let mut one = Vec::new();
+                    if p.is_printable() {
+                        push_piece_raw(&mut one, p);
+                    } else {
+                        one.push(b'?');
+                    }
+                    one
+                })
+                .collect();
+            assert_eq!(quoter.quote(&name), expected, "{name:?}");
         }
     }
 }

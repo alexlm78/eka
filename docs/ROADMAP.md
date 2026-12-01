@@ -84,15 +84,17 @@ In order of value:
 
 ## Phase 4: robustness
 
-- [ ] A nightly differential job: random trees and random option sets against
-      `gls` on macOS and coreutils on Ubuntu.
+- [x] A nightly differential job: random trees and random option sets against
+      `gls` on macOS and coreutils on Ubuntu. Done in 0.5.29
+      (`tests/differential.rs`, `.github/workflows/nightly.yml`).
 - [x] Parity of error messages and exit status (permissions, `--`, loops,
       command-line errors). Done in 0.5.27.
 - [ ] Benchmarks against `ls` and `eza` on 100,000 files; parallelize only
       what measures slower.
 - [x] A locale that is set but not installed falls back to `C`, as in GNU.
       Done in 0.5.27.
-- [ ] Property tests on `quoting`: no raw control character reaches a terminal.
+- [x] Property tests on `quoting`: no raw control character reaches a terminal.
+      Done in 0.5.29.
 
 ## Phase 5: distribution and documentation
 

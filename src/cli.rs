@@ -888,6 +888,7 @@ impl Args {
             "no_group_short",
             "full_time",
             "format",
+            "zero",
         ]
         .into_iter()
         .filter(|id| m.value_source(id) == Some(clap::parser::ValueSource::CommandLine))
@@ -896,7 +897,9 @@ impl Args {
         occurrences.sort();
         for (_, id) in occurrences {
             let choice = match id {
-                "one_per_line" => LayoutChoice::Single,
+                // --zero asks for one entry per line, which a format option
+                // given after it replaces (and -l is not undone, as with -1)
+                "one_per_line" | "zero" => LayoutChoice::Single,
                 "columns" => LayoutChoice::Columns,
                 "across" => LayoutChoice::Across,
                 "commas" => LayoutChoice::Commas,
@@ -1155,6 +1158,16 @@ impl Args {
             None if self.classify => IndicatorStyle::Classify,
             None if self.file_type => IndicatorStyle::FileType,
             None => IndicatorStyle::None,
+        }
+    }
+
+    /// The characters the indicator style appends that GNU ls escapes in names
+    /// (`-F` leaves out `*`, which `--file-type` includes)
+    pub fn indicator_escapes(&self) -> &'static [u8] {
+        match self.indicator() {
+            IndicatorStyle::Classify => b"@|=>",
+            IndicatorStyle::FileType => b"*@|=>",
+            _ => b"",
         }
     }
 
