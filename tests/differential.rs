@@ -220,6 +220,9 @@ fn random_options(rng: &mut Rng, with_zero: bool, with_width: bool) -> Vec<Strin
     if rng.chance(15) {
         add(&mut args, &["-s"]);
     }
+    if rng.chance(10) {
+        add(&mut args, &["-Z"]);
+    }
     match rng.below(10) {
         0 => add(&mut args, &["-h"]),
         1 => add(&mut args, &["--si"]),

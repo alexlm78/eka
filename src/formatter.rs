@@ -32,6 +32,8 @@ pub struct Formatter<'a> {
     pad_unquoted: Cell<bool>,
     /// Ends each listed line: a newline, or NUL with `--zero`
     eol: u8,
+    /// Width of the security context column of the listing in progress
+    context_w: Cell<usize>,
 }
 
 impl<'a> Formatter<'a> {
@@ -60,7 +62,33 @@ impl<'a> Formatter<'a> {
             tab_size: if width == 0 { 0 } else { args.tab_size() },
             pad_unquoted: Cell::new(false),
             eol: args.line_end(),
+            context_w: Cell::new(0),
         }
+    }
+
+    /// The security context printed with `-Z`
+    fn context_text(&self, entry: &FileEntry) -> String {
+        if entry.unreadable {
+            "?".to_owned()
+        } else {
+            crate::attrs::context(&entry.path, self.args.dereference())
+        }
+    }
+
+    /// Records the context column width of a listing. GNU ls pads the contexts
+    /// in every layout but the comma one.
+    fn set_context_width(&self, entries: &[FileEntry], also: &[FileEntry], pad: bool) {
+        let width = if self.args.context && pad {
+            entries
+                .iter()
+                .chain(also)
+                .map(|e| name_width(self.context_text(e).as_bytes()))
+                .max()
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        self.context_w.set(width);
     }
 
     /// Prints entries in the short format selected by -1, -C, -x or -m
@@ -79,6 +107,7 @@ impl<'a> Formatter<'a> {
     ) -> io::Result<()> {
         let inode_w = self.inode_width(entries, also);
         let size_w = self.block_width(entries, also);
+        self.set_context_width(entries, also, !matches!(self.layout, Layout::Commas));
         // GNU ls pads unquoted names in the column and long layouts only
         self.set_alignment(
             entries,
@@ -176,6 +205,14 @@ impl<'a> Formatter<'a> {
         if self.args.size {
             write!(out, "{:>size_w$} ", self.allocated_size(entry))?;
         }
+        if self.args.context {
+            let text = self.context_text(entry);
+            let pad = self
+                .context_w
+                .get()
+                .saturating_sub(name_width(text.as_bytes()));
+            write!(out, "{text}{:pad$} ", "")?;
+        }
         self.write_name(out, entry)?;
         self.write_indicator(out, entry)
     }
@@ -193,7 +230,15 @@ impl<'a> Formatter<'a> {
         } else {
             0
         };
-        inode + size + self.name_cells(entry) + self.indicator(entry).len()
+        let context = if self.args.context {
+            self.context_w
+                .get()
+                .max(name_width(self.context_text(entry).as_bytes()))
+                + 1
+        } else {
+            0
+        };
+        inode + size + context + self.name_cells(entry) + self.indicator(entry).len()
     }
 
     /// Records whether this listing mixes quoted and unquoted names
@@ -268,6 +313,7 @@ impl<'a> Formatter<'a> {
                 .unwrap_or(0),
         );
         let inode_w = self.inode_width(entries, also);
+        self.set_context_width(entries, also, true);
         self.set_alignment(entries, also, true);
 
         // The marker column exists only when some entry has a marker, so a
@@ -309,6 +355,14 @@ impl<'a> Formatter<'a> {
             }
             if self.args.author {
                 write_padded(out, &row.owner, owner_w)?;
+            }
+            if self.args.context {
+                let text = self.context_text(entry);
+                let pad = self
+                    .context_w
+                    .get()
+                    .saturating_sub(name_width(text.as_bytes()));
+                write!(out, " {text}{:pad$}", "")?;
             }
             write!(out, " {:>size_w$} {} ", row.size, row.time)?;
             self.write_name(out, entry)?;

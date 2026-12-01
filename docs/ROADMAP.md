@@ -78,7 +78,9 @@ In order of value:
 
 ## Phase 3: platform parity
 
-- [ ] `-Z`, `--context` on Linux (SELinux context, read with `xattr`).
+- [x] `-Z`, `--context` (SELinux context read with `xattr` on Linux, `?` where
+      there is none). Done in 0.5.31. The `?` path is compared with GNU in the
+      tests; a real context could not be tested on macOS.
 - Out of scope unless requested: macOS ACL `+` (needs `unsafe` or a heavy
   dependency for one character), `--dired` and `-D` (Emacs only).
 

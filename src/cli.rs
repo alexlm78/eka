@@ -750,6 +750,10 @@ pub struct Args {
     #[arg(long = "author")]
     pub author: bool,
 
+    /// Print the security context of each file (`?` when it has none)
+    #[arg(short = 'Z', long = "context")]
+    pub context: bool,
+
     /// End each line with NUL, not newline, and list one name per line
     #[arg(long = "zero")]
     pub zero: bool,

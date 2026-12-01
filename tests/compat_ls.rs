@@ -1453,3 +1453,33 @@ fn gnu_dereference_inode_and_classify_operands_match() {
         ],
     );
 }
+
+#[test]
+fn gnu_context_column_matches() {
+    need_gnu!();
+    let f = Fixture::new();
+    f.file("a", 1, day(1));
+    f.file("longer name", 2000, day(2));
+    f.dir("d");
+    f.link("a", "l");
+    f.link("nowhere", "broken");
+    assert_same(
+        &f,
+        &[
+            &["-Z"],
+            &["--context"],
+            &["-lZ"],
+            &["-lZG"],
+            &["-lZgo"],
+            &["-lZ", "--author"],
+            &["-ZL"],
+            &["-lZL"],
+            &["-Zm"],
+            &["-Zis1"],
+            &["-lZis"],
+            &["-Zx", "-w", "100000"],
+            &["-ZC", "-w", "100000"],
+            &["-Z", "--zero"],
+        ],
+    );
+}

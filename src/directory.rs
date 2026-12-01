@@ -140,6 +140,7 @@ pub fn needs_metadata(args: &Args) -> bool {
     let color = *COLOR.get_or_init(|| crate::colors::color_enabled(args.color));
     args.is_long()
         || args.size
+        || args.context // the context is read by path, and -L must reach the target
         || args.indicator() == crate::cli::IndicatorStyle::Classify // `*` needs the executable bit
         // -L needs the type or inode of what a link points to only to mark it,
         // to recurse or to show the inode; a plain `ls -L` never stats, so it

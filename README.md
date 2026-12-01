@@ -6,7 +6,7 @@ Eka is a drop-in replacement for the GNU/POSIX `ls` command, written in Rust. It
 
 ## Features
 
-- **GNU-compatible flags and output**: `-1 -C -x -m -w -a -A -B -d -F -p -h -i -s -k -l -n -g -o -G -L -H -P -R -r -S -t -u -c -v -X -U -I --hide --group-directories-first --sort --time --time-style --full-time --block-size --color --hyperlink --author --zero -N -b -Q -q --show-control-chars --quoting-style`
+- **GNU-compatible flags and output**: `-1 -C -x -m -w -a -A -B -d -F -p -h -i -s -k -l -n -g -o -G -L -H -P -R -r -S -t -u -c -v -X -U -I --hide --group-directories-first --sort --time --time-style --full-time --block-size --color --hyperlink --author -Z --zero -N -b -Q -q --show-control-chars --quoting-style`
 - **Columns**: multi-column output on terminals (`-C`, `-x`, `-m`, `-w`), one entry per line when piped
 - **Real owner and group names**, cached per run, with numeric fallback
 - **Correct long format**: no header row, columns sized to fit, `total` in 1 KiB blocks, `Mon DD HH:MM` for recent files and `Mon DD  YYYY` for older ones
@@ -160,6 +160,7 @@ When several paths are given, files are listed first, then each directory under 
 | `--quoting-style=WORD` | `literal`, `shell`, `shell-always`, `shell-escape`, `shell-escape-always`, `c`, `escape`, `locale` or `clocale` |
 | `--color[=WHEN]` | `always`, `auto` (default) or `never`; plain `--color` means `always` |
 | `--hyperlink[=WHEN]` | Make each name an OSC 8 hyperlink to its file (`file://HOST/PATH`, symlinks resolved). `WHEN` is `always` (`yes`, `force`), `auto` (`tty`, `if-tty`) or `never` (`no`, `none`); plain `--hyperlink` means `always` |
+| `-Z`, `--context` | Print the security context of each file before its name (before the size in `-l`); on Linux it is the SELinux context, otherwise `?` |
 | `--author` | With `-l`, print the author of each file after the group (on Linux and macOS it is the owner) |
 | `--zero` | End each line with a NUL instead of a newline, list one name per line, print names as they are and show control characters (`-N`, `--show-control-chars`); a later format or quoting option wins |
 | `--help` | Print help |

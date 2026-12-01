@@ -43,3 +43,34 @@ pub fn marker(path: &Path) -> &'static str {
         ""
     }
 }
+
+/// The SELinux context GNU `ls -Z` prints, or `?` when the file has none.
+/// `follow` reads the target of a link (`-L`) instead of the link itself.
+#[cfg(target_os = "macos")]
+pub fn context(_path: &Path, _follow: bool) -> String {
+    "?".to_owned()
+}
+
+/// The SELinux context GNU `ls -Z` prints, or `?` when the file has none.
+/// `follow` reads the target of a link (`-L`) instead of the link itself.
+#[cfg(not(target_os = "macos"))]
+pub fn context(path: &Path, follow: bool) -> String {
+    let value = if follow {
+        xattr::get_deref(path, "security.selinux")
+    } else {
+        xattr::get(path, "security.selinux")
+    };
+    match value {
+        Ok(Some(bytes)) => {
+            // the kernel stores the context with a closing NUL
+            let text = String::from_utf8_lossy(&bytes);
+            let text = text.trim_end_matches('\0');
+            if text.is_empty() {
+                "?".to_owned()
+            } else {
+                text.to_owned()
+            }
+        }
+        _ => "?".to_owned(),
+    }
+}

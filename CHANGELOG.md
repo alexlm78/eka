@@ -5,6 +5,17 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.31] - 2026-12-01
+
+### Added
+
+- `-Z` and `--context` print the security context of each file: before the
+  name in the short formats (after the inode and the size) and before the size
+  in the long format, padded to the widest one except with `-m`. On Linux it
+  is the SELinux context (`security.selinux`, read with `xattr`, no `unsafe`);
+  a file without one, and every file on macOS, shows `?`, as in GNU. With `-L`
+  a link that cannot be followed is reported and the exit status is 1.
+
 ## [0.5.29] - 2026-12-01
 
 ### Added
