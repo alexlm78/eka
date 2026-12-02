@@ -52,7 +52,14 @@ jobs:
           cargo build --release --locked --target x86_64-unknown-linux-musl
           bin=target/x86_64-unknown-linux-musl/release/eka
           "$bin" --version
-          ! ldd "$bin"
+          # ldd says "statically linked" (exit 0) for a static-pie binary and
+          # "not a dynamic executable" (exit 1) for a plain static one
+          out=$(ldd "$bin" 2>&1 || true)
+          echo "$out"
+          case "$out" in
+            *"statically linked"* | *"not a dynamic executable"*) ;;
+            *) echo "::error::$bin is not static"; exit 1 ;;
+          esac
       - name: Build the .deb and .rpm
         run: |
           cargo install cargo-deb cargo-generate-rpm --locked
