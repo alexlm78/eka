@@ -23,7 +23,7 @@ _eka() {
 
     case "${cmd}" in
         eka)
-            opts="-f -1 -C -x -m -l -n -g -o -G -T -w -d -a -A -h -s -k -F -p -R -S -t -v -X -U -u -c -r -I -B -N -b -Q -q -i -H -L -P -Z -V --help --completions --format --numeric-uid-gid --no-group --tabsize --width --directory --all --almost-all --human-readable --si --size --kibibytes --block-size --classify --indicator-style --file-type --recursive --time --time-style --full-time --reverse --group-directories-first --ignore --hide --ignore-backups --literal --escape --quote-name --hide-control-chars --show-control-chars --quoting-style --inode --dereference-command-line --dereference --sort --color --author --context --zero --hyperlink --version"
+            opts="-f -1 -C -x -m -l -n -g -o -G -T -w -d -a -A -h -s -k -F -p -R -S -t -v -X -U -u -c -r -I -B -N -b -Q -q -i -H -L -P -Z -V --help --completions --format --numeric-uid-gid --no-group --tabsize --width --directory --all --almost-all --human-readable --si --size --kibibytes --block-size --classify --indicator-style --file-type --recursive --time --time-style --full-time --reverse --group-directories-first --ignore --hide --ignore-backups --literal --escape --quote-name --hide-control-chars --show-control-chars --quoting-style --inode --dereference-command-line --dereference --dereference-command-line-symlink-to-dir --sort --color --author --context --zero --hyperlink --version"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -55,6 +55,10 @@ _eka() {
                     ;;
                 --block-size)
                     COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
+                --classify)
+                    COMPREPLY=($(compgen -W "always auto never" -- "${cur}"))
                     return 0
                     ;;
                 --indicator-style)

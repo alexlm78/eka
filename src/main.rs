@@ -82,7 +82,10 @@ fn run(out: &mut impl Write, args: &Args) -> io::Result<i32> {
         // always follow
         let wants_link =
             args.directories || args.is_long() || args.indicator() == cli::IndicatorStyle::Classify;
-        let follows = args.dereference_cmdline() || !wants_link;
+        // --dereference-command-line-symlink-to-dir follows a link only when
+        // it points to a directory, even with -l, -d or -F
+        let follows_to_dir = args.deref_cmdline_dir && fs::metadata(p).is_ok_and(|m| m.is_dir());
+        let follows = args.dereference_cmdline() || !wants_link || follows_to_dir;
         let meta = if follows {
             fs::metadata(p)
         } else {
@@ -109,7 +112,7 @@ fn run(out: &mut impl Write, args: &Args) -> io::Result<i32> {
             Ok(_) => match FileEntry::with_name(
                 p.to_path_buf(),
                 p.as_os_str().to_owned(),
-                args.dereference_cmdline(),
+                args.dereference_cmdline() || follows_to_dir,
             ) {
                 Ok(e) => files.push(e),
                 Err(e) => {

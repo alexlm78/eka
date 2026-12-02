@@ -1653,3 +1653,90 @@ fn gnu_time_style_formats_match() {
         }
     }
 }
+
+#[test]
+fn gnu_ambiguous_long_options_read_the_same() {
+    need_gnu!();
+    let f = standard_tree();
+    let eka_path = env!("CARGO_BIN_EXE_eka");
+    let gnu_path = ls_path();
+    for arg in [
+        "--al", "--almost", "--r", "--re", "--ig", "--ig=a", "--hid", "--tim", "--co", "--di",
+        "--dir", "--dired", "--s", "--si", "--h", "--no", "--q", "--f", "--fo", "--d", "--de",
+        "--der", "--b", "--l", "--c", "--cl", "--t", "--ta", "--i", "--in", "--a", "--au", "--z",
+        "--zer",
+    ] {
+        let args = [arg];
+        let (ours, theirs) = (eka(&f, &args), sys_ls(&f, &args));
+        // an option GNU ls knows that eka does not (`--dired`) is not compared
+        if arg.starts_with("--dir") && theirs.status.success() {
+            continue;
+        }
+        let (ours, theirs) = (refusal(&ours, eka_path), refusal(&theirs, &gnu_path));
+        assert_eq!(ours, theirs, "{arg}");
+    }
+}
+
+#[test]
+fn gnu_classify_takes_when() {
+    need_gnu!();
+    let f = standard_tree();
+    f.dir("sub");
+    for args in [
+        &["-1", "--classify"][..],
+        &["-1", "--classify=always"],
+        &["-1", "--classify=never"],
+        &["-1", "--classify=auto"],
+        &["-1", "--classify=yes"],
+        &["-1", "--classify=force"],
+        &["-1", "--classify=no"],
+        &["-1", "--classify=none"],
+        &["-1", "--classify=tty"],
+        &["-1", "--classify=al"],
+        &["-1", "-F", "--classify=never"],
+        &["-1", "-p", "--classify=never"],
+        &["-1", "--classify=never", "-p"],
+        &["-1", "--classify=never", "--file-type"],
+        &["-1", "--classify=always", "--indicator-style=none"],
+        &["-1", "--classify=bogus"],
+    ] {
+        let (mine, theirs) = (eka(&f, args), sys_ls(&f, args));
+        assert_eq!(text(&mine.stdout), text(&theirs.stdout), "{args:?}");
+        assert_eq!(mine.status.code(), theirs.status.code(), "{args:?}");
+    }
+}
+
+#[test]
+fn gnu_dereference_command_line_symlink_to_dir_matches() {
+    need_gnu!();
+    need_option!("--dereference-command-line-symlink-to-dir");
+    let f = Fixture::new();
+    f.dir("d");
+    f.file("d/x", 1, day(1));
+    f.file("a", 1, day(2));
+    f.link("d", "ld");
+    f.link("a", "la");
+    f.link("nowhere", "lb");
+    let option = "--dereference-command-line-symlink-to-dir";
+    let mut cases: Vec<Vec<&str>> = Vec::new();
+    for base in [&["-1"][..], &["-l"], &["-ld"], &["-1d"], &["-1F"], &["-1R"]] {
+        for extra in [
+            &[][..],
+            &[option],
+            &["-H", option],
+            &[option, "-H"],
+            &["-L", option],
+            &[option, "-L"],
+        ] {
+            for operands in [&["ld"][..], &["la"], &["lb"], &["ld", "la", "d"]] {
+                let mut args: Vec<&str> = base.to_vec();
+                args.extend(extra);
+                args.push("--");
+                args.extend(operands);
+                cases.push(args);
+            }
+        }
+    }
+    let refs: Vec<&[&str]> = cases.iter().map(Vec::as_slice).collect();
+    assert_same(&f, &refs);
+}

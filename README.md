@@ -136,7 +136,7 @@ When several paths are given, files are listed first, then each directory under 
 | `-d`, `--directory` | List directories themselves, not their contents |
 | `-h`, `--human-readable` | With `-l`, print sizes as `1.5K`, `234M`, `2.0G` (rounded up) |
 | `--si` | Like `-h`, but with powers of 1000 (`1.5k`, `234M`) |
-| `-F`, `--classify` | Append an indicator (`/` directory, `*` executable, `@` symlink, `\|` fifo, `=` socket) |
+| `-F`, `--classify[=WHEN]` | Append an indicator (`/` directory, `*` executable, `@` symlink, `\|` fifo, `=` socket) |
 | `--file-type` | Like `-F`, without `*` |
 | `-i`, `--inode` | Print the inode number of each entry |
 | `-s`, `--size` | Print the allocated size of each entry in blocks (1 KiB by default); also prints `total` |
@@ -159,6 +159,7 @@ When several paths are given, files are listed first, then each directory under 
 | `-B`, `--ignore-backups` | Do not list entries ending with `~` |
 | `-L`, `--dereference` | Show information for the file a symlink points to. A link that cannot be followed is reported, exit status 1 (2 for an operand, which is not listed), and stays in the listing with `?` in the long format |
 | `-H`, `--dereference-command-line` | Follow symlinks named on the command line |
+| `--dereference-command-line-symlink-to-dir` | Follow a symlink named on the command line only when it points to a directory, even with `-l`, `-d` or `-F` |
 | `-P` | Never follow symlinks (default); overrides `-H` and `-L` |
 | `--time=WORD` | Show and sort by `atime` (`access`, `use`), `ctime` (`status`) `mtime` (`modification`) or `birth` (`creation`; prints `?` when the filesystem does not record it) |
 | `--time-style=STYLE` | `full-iso`, `long-iso`, `iso`, `locale` or `+FORMAT` (a `strftime` format; if it contains a newline, the part before it is used for older files and the part after it for recent ones). `$TIME_STYLE` is the default |
@@ -181,6 +182,18 @@ When several paths are given, files are listed first, then each directory under 
 Names are sorted bytewise in the `C` locale (`LC_ALL=C`). In any other locale (`LC_ALL`, `LC_COLLATE` or `LANG`, in that order) they sort ignoring case and accents, with punctuation before digits before letters, as GNU `ls` does in a UTF-8 locale. Ties in size and time fall back to the name, and directories are not grouped first unless `--group-directories-first` is given. When options compete for the same setting the last one wins, as in GNU `ls` (`-S -t` sorts by time, `-t -S` by size; `-F -p` appends only `/`). This holds for the sort options, the format options (`-1 -C -x -m -l --format`, except that `-1` does not undo `-l`), `-F -p --file-type --indicator-style`, `-a -A -f`, `-L -H -P`, `-h --si --block-size`, `-c -u --time`, and the quoting options. Repeating an option is allowed.
 
 Patterns for `-I` and `--hide` support `*`, `?`, `[abc]`, `[a-z]`, `[!abc]` and `\` escapes, are matched against the whole name (a leading dot is not special) and never apply to paths named on the command line.
+
+### Extensions
+
+Eka has three things that GNU `ls` does not. They are part of the interface and will stay.
+
+| Option | Meaning |
+|--------|---------|
+| `-P` | Never follow symbolic links (the default; overrides `-H`, `-L` and `--dereference-command-line-symlink-to-dir`). It comes from the BSD `ls` |
+| `--completions SHELL` | Print the completion script for `bash`, `zsh`, `fish`, `elvish` or `powershell` |
+| `-V` | The same as `--version` |
+
+Long options may be shortened to any prefix that fits one option, as in GNU `ls`; a prefix that fits several is refused with the list of them.
 
 ### Exit status
 

@@ -608,8 +608,19 @@ pub struct Args {
     pub block_size: Option<BlockSize>,
 
     /// Append indicator (one of */=>@|) to entries
-    #[arg(short = 'F', long = "classify")]
+    #[arg(short = 'F')]
     pub classify: bool,
+
+    /// Likewise -F, when WHEN is always, auto or never (default: always)
+    #[arg(
+        long = "classify",
+        value_parser = PrefixParser::<ColorWhen>::new(),
+        value_name = "WHEN",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "always"
+    )]
+    pub classify_when: Option<ColorWhen>,
 
     /// Append an indicator to directories (-p), or choose the style: none,
     /// slash, file-type or classify
@@ -723,6 +734,10 @@ pub struct Args {
     #[arg(short = 'L', long = "dereference")]
     pub deref_all: bool,
 
+    /// Follow a symbolic link listed on the command line only when it points to a directory
+    #[arg(long = "dereference-command-line-symlink-to-dir")]
+    pub deref_cmdline_dir: bool,
+
     /// Do not follow symbolic links (default; overrides -H and -L)
     #[arg(short = 'P')]
     pub no_deref: bool,
@@ -775,6 +790,87 @@ pub fn write_completions(shell: clap_complete::Shell, out: &mut dyn std::io::Wri
     clap_complete::generate(shell, &mut Args::command(), "eka", out);
 }
 
+/// The long options of GNU `ls`, in the order of its table. A prefix that fits
+/// more than one of them is ambiguous, and the message lists them in this order.
+const GNU_LONG_OPTIONS: [&str; 43] = [
+    "all",
+    "escape",
+    "directory",
+    "dired",
+    "full-time",
+    "group-directories-first",
+    "human-readable",
+    "inode",
+    "kibibytes",
+    "numeric-uid-gid",
+    "no-group",
+    "hide-control-chars",
+    "reverse",
+    "size",
+    "width",
+    "almost-all",
+    "ignore-backups",
+    "classify",
+    "file-type",
+    "si",
+    "dereference-command-line",
+    "dereference-command-line-symlink-to-dir",
+    "hide",
+    "ignore",
+    "indicator-style",
+    "dereference",
+    "literal",
+    "quote-name",
+    "quoting-style",
+    "recursive",
+    "format",
+    "show-control-chars",
+    "sort",
+    "tabsize",
+    "time",
+    "time-style",
+    "color",
+    "hyperlink",
+    "block-size",
+    "context",
+    "author",
+    "zero",
+    "help",
+];
+
+/// The message GNU prints for a long option that is the prefix of several
+/// options (`--al`), or `None` when the arguments have no such option. The
+/// scan stops at `--`.
+fn ambiguous_option<'a>(program: &str, args: impl Iterator<Item = &'a OsString>) -> Option<String> {
+    for arg in args {
+        let text = arg.to_str()?;
+        if text == "--" {
+            return None;
+        }
+        let Some(rest) = text.strip_prefix("--").filter(|r| !r.is_empty()) else {
+            continue;
+        };
+        let name = rest.split('=').next().unwrap_or(rest);
+        // `version` is the last of the table; an exact name is never ambiguous
+        let mut table = GNU_LONG_OPTIONS.iter().copied().chain(["version"]);
+        if table.clone().any(|option| option == name) {
+            continue;
+        }
+        let fits: Vec<String> = table
+            .by_ref()
+            .filter(|option| option.starts_with(name))
+            .map(|option| format!("'--{option}'"))
+            .collect();
+        if fits.len() > 1 {
+            return Some(format!(
+                "{program}: option '{text}' is ambiguous; possibilities: {}",
+                fits.join(" ")
+            ));
+        }
+    }
+    None
+}
+
 /// Prints a command-line error the way GNU ls does and exits. A word that is
 /// not an option, or an option without its argument, is trouble (2); a bad
 /// word for an option with a list of choices is an error of the value (1).
@@ -817,7 +913,17 @@ fn exit_with_usage_error(error: &clap::Error) -> ! {
             ErrorKind::InvalidValue if name.starts_with('-') => {
                 let last = std::env::args().next_back().unwrap_or_default();
                 let message = if last.starts_with("--") {
-                    format!("{program}: option '{last}' requires an argument")
+                    // GNU names the whole option, not the prefix that was typed
+                    let typed = last.trim_start_matches("--");
+                    let full = GNU_LONG_OPTIONS
+                        .iter()
+                        .find(|option| **option == typed)
+                        .or_else(|| {
+                            let mut fits = GNU_LONG_OPTIONS.iter().filter(|o| o.starts_with(typed));
+                            fits.next().filter(|_| fits.next().is_none())
+                        });
+                    let shown = full.map_or(last.clone(), |option| format!("--{option}"));
+                    format!("{program}: option '{shown}' requires an argument")
                 } else {
                     let letter = last.chars().next_back().unwrap_or('-');
                     format!("{program}: option requires an argument -- '{letter}'")
@@ -839,7 +945,15 @@ impl Args {
     /// compete for the same setting are resolved so that the last one wins,
     /// as in GNU ls.
     pub fn parse_resolved() -> Self {
-        Self::from_args(std::env::args_os()).unwrap_or_else(|e| exit_with_usage_error(&e))
+        let argv: Vec<OsString> = std::env::args_os().collect();
+        let program = argv
+            .first()
+            .map_or_else(|| "eka".to_string(), |a| a.to_string_lossy().into_owned());
+        if let Some(message) = ambiguous_option(&program, argv.iter().skip(1)) {
+            eprintln!("{message}\nTry '{program} --help' for more information.");
+            std::process::exit(2);
+        }
+        Self::from_args(argv).unwrap_or_else(|e| exit_with_usage_error(&e))
     }
 
     pub fn from_args<I, T>(args: I) -> Result<Self, clap::Error>
@@ -918,9 +1032,21 @@ impl Args {
             self.layout_choice = Some(choice);
         }
 
-        if let Some(id) = last(&["classify", "indicator_style", "file_type"]) {
+        // --classify=WHEN only ever turns -F on: `never`, or `auto` away from a
+        // terminal, leaves the style that other options chose, as in GNU
+        let classify_now = match self.classify_when {
+            Some(ColorWhen::Always) => true,
+            Some(ColorWhen::Auto) => std::io::IsTerminal::is_terminal(&std::io::stdout()),
+            _ => false,
+        };
+        let styles: &[&str] = if classify_now {
+            &["classify", "classify_when", "indicator_style", "file_type"]
+        } else {
+            &["classify", "indicator_style", "file_type"]
+        };
+        if let Some(id) = last(styles) {
             self.indicator_style = match id {
-                "classify" => Some(IndicatorStyle::Classify),
+                "classify" | "classify_when" => Some(IndicatorStyle::Classify),
                 "file_type" => Some(IndicatorStyle::FileType),
                 _ => self.indicator_style,
             };
@@ -969,10 +1095,16 @@ impl Args {
             self.hide_control_chars = !self.show_control_chars;
         }
 
-        if let Some(id) = last(&["deref_cmdline", "deref_all", "no_deref"]) {
+        if let Some(id) = last(&[
+            "deref_cmdline",
+            "deref_all",
+            "no_deref",
+            "deref_cmdline_dir",
+        ]) {
             self.deref_cmdline = id == "deref_cmdline";
             self.deref_all = id == "deref_all";
             self.no_deref = id == "no_deref";
+            self.deref_cmdline_dir = id == "deref_cmdline_dir";
         }
 
         // -f is -a plus an unsorted listing (handled above)
@@ -1313,6 +1445,70 @@ mod tests {
         let a = parse(&["-A"]);
         assert!(a.show_hidden() && !a.all);
         assert!(parse(&["-a"]).all);
+    }
+
+    #[test]
+    fn test_classify_takes_when_and_never_does_not_undo() {
+        assert_eq!(parse(&["--classify"]).indicator(), IndicatorStyle::Classify);
+        assert_eq!(
+            parse(&["--classify=always"]).indicator(),
+            IndicatorStyle::Classify
+        );
+        assert_eq!(
+            parse(&["--classify=never"]).indicator(),
+            IndicatorStyle::None
+        );
+        // away from a terminal `auto` is off
+        assert_eq!(
+            parse(&["--classify=auto"]).indicator(),
+            IndicatorStyle::None
+        );
+        // `never` leaves what the other options chose
+        assert_eq!(
+            parse(&["-F", "--classify=never"]).indicator(),
+            IndicatorStyle::Classify
+        );
+        assert_eq!(
+            parse(&["--file-type", "--classify=never"]).indicator(),
+            IndicatorStyle::FileType
+        );
+        assert_eq!(
+            parse(&["--classify", "--file-type"]).indicator(),
+            IndicatorStyle::FileType
+        );
+        assert!(Args::from_args(["eka", "--classify=bogus"]).is_err());
+    }
+
+    #[test]
+    fn test_symlink_to_dir_option_competes_with_h_and_l() {
+        let option = "--dereference-command-line-symlink-to-dir";
+        assert!(parse(&[option]).deref_cmdline_dir);
+        assert!(!parse(&[option, "-H"]).deref_cmdline_dir);
+        assert!(parse(&["-L", option]).deref_cmdline_dir && !parse(&["-L", option]).deref_all);
+    }
+
+    #[test]
+    fn test_ambiguous_long_options_name_every_candidate() {
+        let ambiguous = |arg: &str| {
+            let args = [OsString::from(arg)];
+            ambiguous_option("ls", args.iter())
+        };
+        assert_eq!(
+            ambiguous("--al").as_deref(),
+            Some("ls: option '--al' is ambiguous; possibilities: '--all' '--almost-all'")
+        );
+        assert!(
+            ambiguous("--hid=a")
+                .unwrap()
+                .ends_with("'--hide-control-chars' '--hide'")
+        );
+        // an exact name, a unique prefix and an eka extension are not ambiguous
+        assert_eq!(ambiguous("--all"), None);
+        assert_eq!(ambiguous("--sor"), None);
+        assert_eq!(ambiguous("--compl"), None);
+        // nothing after `--` is an option
+        let args = [OsString::from("--"), OsString::from("--al")];
+        assert_eq!(ambiguous_option("ls", args.iter()), None);
     }
 
     #[test]

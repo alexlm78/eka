@@ -13,6 +13,9 @@ vertical\t''"
 complete -c eka -s T -l tabsize -d 'Assume tab stops at each COLS (default 8); 0 pads columns with spaces' -r
 complete -c eka -s w -l width -d 'Set output width to COLS; 0 means no limit' -r
 complete -c eka -l block-size -d 'Scale displayed sizes by SIZE bytes' -r
+complete -c eka -l classify -d 'Likewise -F, when WHEN is always, auto or never (default: always)' -r -f -a "always\t''
+auto\t''
+never\t''"
 complete -c eka -s p -l indicator-style -d 'Append an indicator to directories (-p), or choose the style: none, slash, file-type or classify' -r -f -a "none\t''
 slash\t''
 file-type\t''
@@ -65,7 +68,7 @@ complete -c eka -s h -l human-readable -d 'With -l, print sizes in human readabl
 complete -c eka -l si -d 'Like -h, but use powers of 1000 (1k 234M 2G)'
 complete -c eka -s s -l size -d 'Print allocated size in blocks'
 complete -c eka -s k -l kibibytes -d 'Use 1024-byte blocks (the default)'
-complete -c eka -s F -l classify -d 'Append indicator (one of */=>@|) to entries'
+complete -c eka -s F -d 'Append indicator (one of */=>@|) to entries'
 complete -c eka -l file-type -d 'Likewise -F, except do not append `*`'
 complete -c eka -s R -l recursive -d 'List subdirectories recursively'
 complete -c eka -s S -d 'Sort by file size, largest first'
@@ -87,6 +90,7 @@ complete -c eka -l show-control-chars -d 'Show nongraphic characters as is (the 
 complete -c eka -s i -l inode -d 'Print the index number of each file'
 complete -c eka -s H -l dereference-command-line -d 'Follow symbolic links listed on the command line'
 complete -c eka -s L -l dereference -d 'When showing file information for a symbolic link, show the information for the file the link references'
+complete -c eka -l dereference-command-line-symlink-to-dir -d 'Follow a symbolic link listed on the command line only when it points to a directory'
 complete -c eka -s P -d 'Do not follow symbolic links (default; overrides -H and -L)'
 complete -c eka -l author -d 'Print the author of each file in the long format (the owner)'
 complete -c eka -s Z -l context -d 'Print the security context of each file (`?` when it has none)'

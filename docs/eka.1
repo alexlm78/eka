@@ -88,8 +88,8 @@ With \fB\-l\fR, print sizes as 1.5K, 234M, 2.0G. Sizes are powers of 1024 and ar
 \fB\-\-si\fR
 Like \fB\-h\fR, but sizes are powers of 1000 (1.5k, 234M).
 .TP
-\fB\-F\fR, \fB\-\-classify\fR
-Append an indicator to entries: \fB/\fR directory, \fB*\fR executable, \fB@\fR symbolic link, \fB|\fR FIFO, \fB=\fR socket. In the long format a symbolic link shows its target instead of an indicator.
+\fB\-F\fR, \fB\-\-classify\fR[=\fIWHEN\fR]
+Append an indicator to entries: \fB/\fR directory, \fB*\fR executable, \fB@\fR symbolic link, \fB|\fR FIFO, \fB=\fR socket. In the long format a symbolic link shows its target instead of an indicator. \fIWHEN\fR is \fBalways\fR (the default), \fBauto\fR (only on a terminal) or \fBnever\fR; \fBnever\fR does not undo an earlier \fB\-F\fR, as in GNU \fBls\fR.
 .TP
 \fB\-\-file\-type\fR
 Like \fB\-F\fR, but do not append \fB*\fR.
@@ -159,8 +159,11 @@ For a symbolic link, show information for the file it references. A link that ca
 \fB\-H\fR, \fB\-\-dereference\-command\-line\fR
 Follow symbolic links named on the command line.
 .TP
+\fB\-\-dereference\-command\-line\-symlink\-to\-dir\fR
+Follow a symbolic link named on the command line only when it points to a directory, even with \fB\-l\fR, \fB\-d\fR or \fB\-F\fR.
+.TP
 \fB\-P\fR
-Never follow symbolic links. This is the default and overrides \fB\-H\fR and \fB\-L\fR.
+Never follow symbolic links. This is the default and overrides \fB\-H\fR, \fB\-L\fR and the option above. An extension: GNU \fBls\fR has no \fB\-P\fR.
 .PP
 A command-line symbolic link to a directory is listed as the directory's contents unless \fB\-d\fR or \fB\-l\fR is given.
 .SS "Quoting"

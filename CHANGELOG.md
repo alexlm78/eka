@@ -5,6 +5,31 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.41] - 2026-12-02
+
+Review of the command line against GNU `ls`: every option of GNU `ls` 9.x is
+accepted, but `--dired` and `-D`, and the three extensions are listed.
+
+### Added
+
+- `-F` and `--classify` take `WHEN` (`--classify=always|auto|never`, with the
+  same abbreviations as `--color`). Like GNU, `never` does not undo an earlier
+  `-F`, `-p` or `--file-type`.
+- `--dereference-command-line-symlink-to-dir`: follow a symbolic link named on
+  the command line only when it points to a directory, even with `-l`, `-d`
+  or `-F`. It competes with `-H`, `-L` and `-P`, the last one winning.
+- A long option that is the prefix of several is refused as GNU does:
+  `option '--al' is ambiguous; possibilities: '--all' '--almost-all'` (the
+  list follows the order of the GNU table), where eka printed `unrecognized
+  option`. `--dir` is ambiguous too, because of `--dired`.
+- README: a section on the three options that GNU `ls` does not have (`-P`,
+  `--completions` and `-V`).
+
+### Fixed
+
+- A shortened long option that lacks its argument is named in full in the
+  message (`--fo` gives `option '--format' requires an argument`).
+
 ## [0.5.39] - 2026-12-02
 
 ### Changed

@@ -22,6 +22,7 @@ _eka() {
 '-w+[Set output width to COLS; 0 means no limit]:COLS:_default' \
 '--width=[Set output width to COLS; 0 means no limit]:COLS:_default' \
 '--block-size=[Scale displayed sizes by SIZE bytes]:SIZE:_default' \
+'--classify=[Likewise -F, when WHEN is always, auto or never (default\: always)]::WHEN:(always auto never)' \
 '-p+[Append an indicator to directories (-p), or choose the style\: none, slash, file-type or classify]::STYLE:(none slash file-type classify)' \
 '--indicator-style=[Append an indicator to directories (-p), or choose the style\: none, slash, file-type or classify]::STYLE:(none slash file-type classify)' \
 '--time=[Select the timestamp shown by -l and used by -t]:WORD:(modified accessed changed birth)' \
@@ -75,7 +76,6 @@ width\:"Sort by the display width of the name, narrowest first"))' \
 '-k[Use 1024-byte blocks (the default)]' \
 '--kibibytes[Use 1024-byte blocks (the default)]' \
 '-F[Append indicator (one of */=>@|) to entries]' \
-'--classify[Append indicator (one of */=>@|) to entries]' \
 '--file-type[Likewise -F, except do not append \`*\`]' \
 '-R[List subdirectories recursively]' \
 '--recursive[List subdirectories recursively]' \
@@ -107,6 +107,7 @@ width\:"Sort by the display width of the name, narrowest first"))' \
 '--dereference-command-line[Follow symbolic links listed on the command line]' \
 '-L[When showing file information for a symbolic link, show the information for the file the link references]' \
 '--dereference[When showing file information for a symbolic link, show the information for the file the link references]' \
+'--dereference-command-line-symlink-to-dir[Follow a symbolic link listed on the command line only when it points to a directory]' \
 '-P[Do not follow symbolic links (default; overrides -H and -L)]' \
 '--author[Print the author of each file in the long format (the owner)]' \
 '-Z[Print the security context of each file (\`?\` when it has none)]' \
