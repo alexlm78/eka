@@ -237,7 +237,7 @@ fn random_options(rng: &mut Rng, with_zero: bool, with_width: bool) -> Vec<Strin
     }
 
     // Names
-    match rng.below(14) {
+    match rng.below(15) {
         0 => add(&mut args, &["-Q"]),
         1 => add(&mut args, &["-b"]),
         2 => add(&mut args, &["-q"]),
@@ -248,6 +248,7 @@ fn random_options(rng: &mut Rng, with_zero: bool, with_width: bool) -> Vec<Strin
         7 => add(&mut args, &["--quoting-style=c"]),
         8 => add(&mut args, &["--quoting-style=locale"]),
         9 => add(&mut args, &["--quoting-style=clocale"]),
+        11 => add(&mut args, &["--quoting-style=c-maybe"]),
         10 if with_zero => add(&mut args, &["--zero"]),
         _ => {}
     }
@@ -268,6 +269,7 @@ fn random_options(rng: &mut Rng, with_zero: bool, with_width: bool) -> Vec<Strin
         1 => add(&mut args, &["--time-style=long-iso"]),
         2 => add(&mut args, &["--time-style=iso"]),
         3 => add(&mut args, &["--time-style=+%Y/%m/%d"]),
+        4 => add(&mut args, &["--time-style=+%-d %^b %_H %j %Z %5U"]),
         _ => {}
     }
     if rng.chance(10) {

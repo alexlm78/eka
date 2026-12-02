@@ -168,7 +168,7 @@ When several paths are given, files are listed first, then each directory under 
 | `-Q`, `--quote-name` | Enclose names in double quotes, with C escapes |
 | `-q`, `--hide-control-chars` | Print `?` instead of unprintable characters |
 | `--show-control-chars` | Print unprintable characters as they are (the default when output is not a terminal) |
-| `--quoting-style=WORD` | `literal`, `shell`, `shell-always`, `shell-escape`, `shell-escape-always`, `c`, `escape`, `locale` or `clocale` |
+| `--quoting-style=WORD` | `literal`, `shell`, `shell-always`, `shell-escape`, `shell-escape-always`, `c`, `c-maybe`, `escape`, `locale` or `clocale` |
 | `--color[=WHEN]` | `always`, `auto` (default) or `never`; plain `--color` means `always` |
 | `--hyperlink[=WHEN]` | Make each name an OSC 8 hyperlink to its file (`file://HOST/PATH`, symlinks resolved). `WHEN` is `always` (`yes`, `force`), `auto` (`tty`, `if-tty`) or `never` (`no`, `none`); plain `--hyperlink` means `always` |
 | `-Z`, `--context` | Print the security context of each file before its name (before the size in `-l`); on Linux it is the SELinux context, otherwise `?` |
@@ -190,7 +190,7 @@ Patterns for `-I` and `--hide` support `*`, `?`, `[abc]`, `[a-z]`, `[!abc]` and 
 | 1 | Minor problem, such as an unreadable entry inside a listed directory |
 | 2 | Serious problem, such as a path on the command line that cannot be accessed, or an option that does not exist or lacks its argument |
 
-A bad word for an option with a list of choices (`--sort=bad`) exits with 1 after listing the valid words, as GNU `ls` does. The messages of the command line match GNU's, except that `--quoting-style` does not list `c-maybe` and `--time-style=+FORMAT` rejects a format eka cannot print, where GNU prints it as it is.
+A bad word for an option with a list of choices (`--sort=bad`) exits with 1 after listing the valid words, as GNU `ls` does. The messages of the command line match GNU's.
 
 ## Safe output
 
@@ -250,7 +250,6 @@ Eka is faster than the others on large flat listings and ties GNU ls on recursio
 - **`-U` and `-f`:** GNU lists `.` and `..` at the position where `readdir` returns them. Rust's `read_dir` hides that position, so eka prints them first. The comparison tests leave `-Sf` out for this reason.
 - Not implemented yet: `-D` (and `--dired`).
 - **Quoting outside UTF-8:** in the `C` and `POSIX` locales (also when no locale is set) eka, like GNU, treats every byte above ASCII as unprintable: `-b`, `-Q` and the shell-escape styles write it in octal (`"caf\303\251"`), `-q` shows one `?` per byte, and it takes no column. In another locale whose character set is not UTF-8 (such as `en_US.ISO-8859-1`) GNU decides by the character set; eka treats the name as UTF-8 there. A locale that is set but not installed acts as `C`, in the character classes and in the sort order, as it does in libc.
-- With `--quoting-style=shell`, a name whose only special character is a control character is quoted by eka and left bare by GNU.
 - Bidirectional overrides (such as U+202E) are always treated as unprintable. GNU decides by locale, and in a UTF-8 locale it prints them as they are.
 - **Raw tabs and `-w 0`:** a tab in a name takes the columns of a tab stop in GNU `ls` and is measured differently in the column layouts, and a newline that `--zero` prints as it is has a width there that `--sort=width` does not reproduce. With `-w 0` and a column or comma format GNU prints a newline in a name as it is, where eka prints `?` (also in the other widths and in `-1` and `-l`, as GNU does).
 - **Month names:** with the default `locale` time style, GNU takes the month names from the `LC_TIME` data of the C library (`März`, `déc.`, `3月`) and the date layout from its translations. Eka always prints the English abbreviations of the `C` locale, which is what GNU prints in `C` and `en_*`. The `iso`, `long-iso` and `full-iso` styles do not depend on the locale.

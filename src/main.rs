@@ -11,6 +11,7 @@ mod hyperlink;
 mod layout;
 mod locale;
 mod quoting;
+mod timefmt;
 mod types;
 
 use cli::Args;

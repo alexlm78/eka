@@ -37,7 +37,8 @@ shell-escape-always\:"Like \`shell-always\`, with ANSI-C escapes for unprintable
 c\:"C string literal in double quotes"
 locale\:"Like \`c\` with the quotes of the locale\: \`‘…’\` in a UTF-8 locale, else \`'\''…'\''\`"
 clocale\:"Like \`locale\`, but \`"…"\` (as in \`c\`) when the locale has no quotes"
-escape\:"Backslash escapes without quotes"))' \
+escape\:"Backslash escapes without quotes"
+c-maybe\:"Like \`c\`, with the quotes left out when the name needs no escape"))' \
 '--sort=[Sort by WORD instead of name]:WORD:((name\:"Sort by name (default)"
 none\:"Directory order, no sorting"
 size\:"Sort by file size, largest first"

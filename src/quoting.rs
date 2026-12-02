@@ -30,6 +30,8 @@ pub enum QuotingStyle {
     Clocale,
     /// Backslash escapes without quotes
     Escape,
+    /// Like `c`, with the quotes left out when the name needs no escape
+    CMaybe,
 }
 
 /// Characters that make a name need quoting in the shell styles
@@ -188,6 +190,7 @@ impl Quoter {
             QuotingStyle::Literal => self.literal(name),
             QuotingStyle::Escape => escape(name, true, self.c_locale, self.indicators),
             QuotingStyle::C => c_style(name, self.c_locale, self.indicators),
+            QuotingStyle::CMaybe => c_maybe(name, self.c_locale, self.indicators),
             QuotingStyle::Locale if self.utf8 => {
                 custom(name, "\u{2018}", "\u{2019}", self.c_locale, self.indicators)
             }
@@ -224,7 +227,10 @@ impl Quoter {
 
     /// True for the styles where quoted and unquoted names mix in one listing
     pub fn aligns(&self) -> bool {
-        matches!(self.style, QuotingStyle::Shell | QuotingStyle::ShellEscape)
+        matches!(
+            self.style,
+            QuotingStyle::Shell | QuotingStyle::ShellEscape | QuotingStyle::CMaybe
+        )
     }
 
     /// Whether a piece is printed untouched in the styles that show names
@@ -320,7 +326,10 @@ fn needs_shell_quotes(name: &[u8], c_locale: bool, indicators: &[u8]) -> bool {
         return true;
     }
     pieces(name, c_locale).any(|p| match p {
-        Piece::Ch(c) => !printable(c) || SHELL_SPECIAL.contains(&c) || is_indicator(c, indicators),
+        // An unprintable character quotes the name only in the escaping styles
+        // (see `shell`); the plain style leaves it bare, as GNU does. Tab and
+        // newline are in SHELL_SPECIAL.
+        Piece::Ch(c) => SHELL_SPECIAL.contains(&c) || is_indicator(c, indicators),
         Piece::Bad(_) => true,
         // GNU leaves the high bytes of the C locale bare in the shell style
         Piece::Byte(_) => false,
@@ -337,6 +346,24 @@ fn escape(name: &[u8], escape_space: bool, c_locale: bool, extra: &[u8]) -> Vec<
             p if p.is_printable() => push_piece_raw(&mut out, p),
             p => push_escape(&mut out, p),
         }
+    }
+    out
+}
+
+/// The `c` style without the quotes, unless the name needs them: it has a
+/// double quote, an unprintable character or an indicator character. A
+/// backslash alone stays as it is. GNU never escapes the indicators here; they
+/// only make the quotes appear.
+fn c_maybe(name: &[u8], c_locale: bool, extra: &[u8]) -> Vec<u8> {
+    let plain = pieces(name, c_locale).all(|p| {
+        p.is_printable() && !matches!(p, Piece::Ch(c) if c == '"' || is_indicator(c, extra))
+    });
+    if !plain {
+        return c_style(name, c_locale, b"");
+    }
+    let mut out = Vec::with_capacity(name.len());
+    for p in pieces(name, c_locale) {
+        push_piece_raw(&mut out, p);
     }
     out
 }
@@ -652,7 +679,13 @@ mod tests {
 
     #[test]
     fn test_plain_shell_style_never_emits_raw_control_when_hiding() {
-        assert_eq!(q(QuotingStyle::Shell, true, b"a\x1bb"), "'a?b'");
+        // GNU leaves a control character bare in the plain shell style; with -q
+        // it shows as `?`, and the escaping style quotes it
+        assert_eq!(q(QuotingStyle::Shell, true, b"a\x1bb"), "a?b");
+        assert_eq!(
+            q(QuotingStyle::ShellEscape, true, b"a\x1bb"),
+            "'a'$'\\033''b'"
+        );
     }
 
     #[test]

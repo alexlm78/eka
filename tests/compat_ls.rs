@@ -1483,3 +1483,173 @@ fn gnu_context_column_matches() {
         ],
     );
 }
+
+/// Names that are special only to some of the styles: a control character that
+/// is not a tab or a newline, a backslash, a double quote, the indicators
+fn control_tree() -> Fixture {
+    let f = Fixture::new();
+    for (i, name) in [
+        "plain",
+        "a\u{1}b",
+        "a\u{7f}b",
+        "a\u{1} b",
+        "a\u{1}'b",
+        "a\u{1}\\b",
+        "back\\slash",
+        "say \"hi\"",
+        "a b",
+        "it's",
+        "star*",
+        "at@",
+        "#hash",
+        "~tilde",
+        "caf\u{e9}",
+        "\u{65e5}\u{672c}",
+        "x\u{1b}[31m",
+    ]
+    .iter()
+    .enumerate()
+    {
+        f.file(name, 1, day(i as i64 + 1));
+    }
+    f.dir("d\u{1}ir");
+    f
+}
+
+#[test]
+fn gnu_shell_style_leaves_a_control_character_bare() {
+    need_gnu!();
+    let f = control_tree();
+    let mut cases: Vec<Vec<&str>> = Vec::new();
+    for style in ["shell", "shell-escape"] {
+        let option: &'static str = Box::leak(format!("--quoting-style={style}").into_boxed_str());
+        for extra in [
+            None,
+            Some("-q"),
+            Some("--show-control-chars"),
+            Some("-F"),
+            Some("-p"),
+        ] {
+            let mut args = vec!["-1", option];
+            args.extend(extra);
+            cases.push(args);
+        }
+    }
+    let refs: Vec<&[&str]> = cases.iter().map(Vec::as_slice).collect();
+    for locale in ["C", "C.UTF-8"] {
+        let env = [("LC_ALL", locale)];
+        for args in &refs {
+            let (mine, theirs) = (eka_env(&f, args, &env), sys_ls_env(&f, args, &env));
+            assert_eq!(
+                text(&mine.stdout),
+                text(&theirs.stdout),
+                "{locale} {args:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn gnu_c_maybe_quotes_only_when_it_has_to_escape() {
+    need_gnu!();
+    need_option!("--quoting-style=c-maybe");
+    let f = control_tree();
+    let cases: Vec<Vec<&str>> = [
+        vec![],
+        vec!["-q"],
+        vec!["-b"],
+        vec!["-F"],
+        vec!["--file-type"],
+        vec!["-p"],
+        vec!["-l"],
+        vec!["-R"],
+        vec!["-m", "-w", "100000"],
+    ]
+    .into_iter()
+    .map(|mut extra| {
+        let mut args = vec!["-1", "--quoting-style=c-maybe"];
+        args.append(&mut extra);
+        args
+    })
+    .collect();
+    let refs: Vec<&[&str]> = cases.iter().map(Vec::as_slice).collect();
+    for locale in ["C", "C.UTF-8"] {
+        let env = [("LC_ALL", locale)];
+        for args in &refs {
+            let (mine, theirs) = (eka_env(&f, args, &env), sys_ls_env(&f, args, &env));
+            assert_eq!(
+                text(&mine.stdout),
+                text(&theirs.stdout),
+                "{locale} {args:?}"
+            );
+        }
+    }
+    // the style name is accepted as GNU lists it
+    let args = ["--quoting-style=bogus"];
+    let (mine, theirs) = (eka(&f, &args), sys_ls(&f, &args));
+    assert_eq!(mine.status.code(), theirs.status.code());
+}
+
+#[test]
+fn gnu_time_style_formats_match() {
+    need_gnu!();
+    let f = Fixture::new();
+    // a second with nanoseconds, a date before 1970, a leap day and a winter and
+    // a summer one, so the zone names and the day and week numbers differ
+    for (i, secs) in [
+        1_700_000_000,
+        -86_400 * 400,
+        1_709_769_005,
+        1_720_000_000,
+        951_782_400,
+    ]
+    .iter()
+    .enumerate()
+    {
+        f.file(&format!("f{i}"), 1, *secs);
+    }
+    let mut formats: Vec<String> = Vec::new();
+    for conversion in "aAbBcCdDeFgGhHIjklmMNpPrRsSTuUVwWxXyYzZ%".chars() {
+        formats.push(format!("%{conversion}"));
+    }
+    for flag in ["-", "_", "0", "^", "#"] {
+        for conversion in "aAbBCdeHjmpyYF".chars() {
+            formats.push(format!("%{flag}{conversion}"));
+            formats.push(format!("%{flag}4{conversion}"));
+        }
+    }
+    for other in [
+        "%3N",
+        "%-N",
+        "%10Y",
+        "%12F",
+        "%:z",
+        "%::z",
+        "%:::z",
+        "%Ez",
+        "%Od",
+        "%Q",
+        "%i",
+        "%",
+        "x%Zy",
+        "%a %b %e %T %Y",
+        "%G-%V",
+        "new %H:%M\nold %Y",
+    ] {
+        formats.push(other.to_string());
+    }
+    for tz in [
+        "UTC",
+        "America/Mexico_City",
+        "Asia/Kolkata",
+        "America/St_Johns",
+    ] {
+        let env = [("TZ", tz), ("LC_ALL", "C")];
+        for format in &formats {
+            let style = format!("--time-style=+{format}");
+            let args = ["-l", style.as_str()];
+            let (mine, theirs) = (eka_env(&f, &args, &env), sys_ls_env(&f, &args, &env));
+            assert_eq!(text(&mine.stdout), text(&theirs.stdout), "{tz} {format:?}");
+        }
+    }
+}

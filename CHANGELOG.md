@@ -5,6 +5,33 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.37] - 2026-12-02
+
+### Added
+
+- `--quoting-style=c-maybe`: the `c` style, with the quotes only on a name that
+  needs them (a double quote, an unprintable character or, with `-F` and
+  `--file-type`, an indicator character).
+- `--time-style=+FORMAT` takes every format GNU does. The new `src/timefmt.rs`
+  adds what chrono lacks: the flags `_ - 0 ^ #`, a field width, `%N` and its
+  width, `%s`, `%:z`, `%::z`, `%:::z`, `%P`, `%k` and `%l`, the `E` and `O`
+  modifiers, and a sequence that is not a conversion is printed as it is. `%Z`
+  is now the name of the zone (`CST`, `IST`), read from the time zone file
+  (`TZ`, else `/etc/localtime`), where it was the numeric offset.
+
+### Fixed
+
+- `--quoting-style=shell` quoted a name whose only special character is an
+  unprintable one (such as U+0001); GNU leaves it bare, and with `-q` shows
+  `?`. The escaping styles still quote it.
+
+### Changed
+
+- `--quoting-style` lists `c-maybe` in its error message, as GNU does, and
+  `--time-style=+FORMAT` no longer fails on a format chrono could not print.
+- The compat tests compare 400 time formats (flags, widths, four time zones),
+  and the differential test draws `c-maybe` and a format with flags.
+
 ## [0.5.35] - 2026-12-02
 
 ### Added

@@ -110,6 +110,11 @@ In order of value:
 - [x] Refresh `docs/eka-architecture.md` and add a migration guide
       (`docs/migrating-from-ls.md`). Done in 0.5.35.
 
+## Phase 6: known differences before 1.0.0
+
+- [x] `--quoting-style=c-maybe`, the `shell` style with a control character,
+      and every `--time-style=+FORMAT` that GNU accepts. Done in 0.5.37.
+
 ## Criteria for 1.0.0
 
 - Every known difference from GNU `ls` is fixed or listed as intentional.

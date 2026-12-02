@@ -1,5 +1,4 @@
 use crate::quoting::QuotingStyle;
-use chrono::format::{Item, StrftimeItems};
 use clap::builder::{PossibleValue, TypedValueParser};
 use clap::error::ErrorKind;
 use clap::{
@@ -87,6 +86,7 @@ impl Choices for QuotingStyle {
         &["shell-escape"],
         &["shell-escape-always"],
         &["c"],
+        &["c-maybe"],
         &["escape"],
         &["locale"],
         &["clocale"],
@@ -363,10 +363,6 @@ impl FromStr for TimeStyle {
             "full-iso" => Ok(Self::FullIso),
             _ if value.starts_with('+') => {
                 let format = &value[1..];
-                // chrono panics when formatting with a specifier it does not know
-                if StrftimeItems::new(format).any(|item| item == Item::Error) {
-                    return Err("invalid --time-style format".to_string());
-                }
                 Ok(Self::Custom(format.to_string()))
             }
             _ => Err("invalid --time-style argument".to_string()),
@@ -1527,9 +1523,9 @@ mod tests {
         );
         assert_eq!("+%F".parse(), Ok(TimeStyle::Custom("%F".to_string())));
         assert!("bad".parse::<TimeStyle>().is_err());
-        // formats chrono cannot render are rejected up front, not at print time
-        assert!("+%Q".parse::<TimeStyle>().is_err());
-        assert!("+%".parse::<TimeStyle>().is_err());
+        // like GNU, any format is accepted: what is not a conversion is printed as it is
+        assert!("+%Q".parse::<TimeStyle>().is_ok());
+        assert!("+%".parse::<TimeStyle>().is_ok());
         assert!("+%Y-%m-%d %H:%M:%S".parse::<TimeStyle>().is_ok());
         assert!("+recent %H:%M\nold %Y".parse::<TimeStyle>().is_ok());
         assert_eq!(

@@ -58,8 +58,7 @@ alias l='eka -CF'
 - **Month names** are always the English ones of the `C` locale.
 - **macOS:** `-l` prints `@` for extended attributes as the system `ls` does,
   but not `+` for an ACL. `-Z` prints `?`, as GNU `ls` does without SELinux.
-- **Not implemented:** `--dired` and `-D` (Emacs only), the `c-maybe` quoting
-  style.
+- **Not implemented:** `--dired` and `-D` (Emacs only).
 
 The whole list is in the README under
 [Known differences from GNU `ls`](../README.md#known-differences-from-gnu-ls).

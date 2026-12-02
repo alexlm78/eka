@@ -6,7 +6,6 @@ use crate::quoting::Quoter;
 use crate::types::{FileEntry, FileType, device_numbers};
 use chrono::{DateTime, Local, Timelike};
 use std::cell::Cell;
-use std::fmt::Write as _;
 use std::io::{self, IsTerminal, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::time::{Duration, SystemTime};
@@ -699,12 +698,7 @@ pub fn format_time(t: SystemTime, now: SystemTime, style: &TimeStyle) -> String 
                 (false, Some((old, _))) => old,
                 (_, None) => format,
             };
-            let mut shown = String::new();
-            match write!(shown, "{}", dt.format(format)) {
-                Ok(()) => shown,
-                // Validated when parsed; never panic on a format chrono rejects
-                Err(_) => "?".to_string(),
-            }
+            crate::timefmt::format(&dt, format)
         }
     }
 }

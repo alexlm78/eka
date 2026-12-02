@@ -532,8 +532,9 @@ fn time_style_environment_variable() {
         long(&[("TIME_STYLE", "long-iso")], &["-l", "--time-style=iso"])
             .ends_with(" 2020-03-01  f_big")
     );
+    // a format prints what is not a conversion as it is, as GNU does
+    assert!(long(&[("TIME_STYLE", "+%Q %Y")], &["-l"]).ends_with(" %Q 2020 f_big"));
     // an invalid value is ignored instead of failing
-    assert!(long(&[("TIME_STYLE", "+%Q")], &["-l"]).ends_with(" Mar  1  2020 f_big"));
     assert!(long(&[("TIME_STYLE", "bogus")], &["-l"]).ends_with(" Mar  1  2020 f_big"));
 }
 
@@ -1026,7 +1027,6 @@ fn invalid_option_values_fail_as_in_gnu_ls() {
         (&["--block-size=0"][..], 2),
         (&["--block-size=foo"], 2),
         (&["--block-size="], 2),
-        (&["-l", "--time-style=+%Q"], 2),
         (&["-l", "--time-style=bogus"], 2),
         (&["--quoting-style=nope"], 1),
         (&["--sort=bad"], 1),
