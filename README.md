@@ -35,9 +35,20 @@ cargo install eka-ls
 
 The crate is called `eka-ls` because `eka` is taken on crates.io; the command it installs is `eka`.
 
+### Linux packages
+
+Each release carries a static (musl) build and `.deb` and `.rpm` packages for x86-64 and ARM64. They install the `eka` command, the man page and the completions:
+
+```bash
+sudo dpkg -i eka-ls_VERSION-1_amd64.deb      # Debian, Ubuntu
+sudo rpm -i eka-ls-VERSION-1.x86_64.rpm      # Fedora, RHEL, openSUSE
+```
+
+On Arch Linux, build the `eka-ls` package from the AUR (`paru -S eka-ls`, or clone `https://aur.archlinux.org/eka-ls.git` and run `makepkg -si`).
+
 ### From a release
 
-Download the archive for your system from the [releases page](https://github.com/alexlm78/eka/releases) (macOS and Linux, x86-64 and ARM64), check it against `SHA256SUMS`, and unpack it. Each archive holds the `eka` binary, the man page, the shell completions (`completions/`), the README, the license and the changelog:
+Download the archive for your system from the [releases page](https://github.com/alexlm78/eka/releases) (macOS and Linux, x86-64 and ARM64; the `-musl` archives are static), check it against `SHA256SUMS`, and unpack it. Each archive holds the `eka` binary, the man page, the shell completions (`completions/`), the README, the license and the changelog:
 
 ```bash
 tar -xzf eka-0.3.0-aarch64-apple-darwin.tar.gz
@@ -237,7 +248,7 @@ Eka is faster than the others on large flat listings and ties GNU ls on recursio
 - **Sort order:** in the `C` locale names compare bytewise, like GNU `ls`. In other locales eka approximates the GNU order: case and accents are ignored first, then accents and case (lowercase first) break ties. It matches GNU `ls` on Latin-script names, ASCII punctuation, digits and accented Latin-1 letters (checked against 300 random names). On Linux the order follows glibc (checked against 900 names with random symbols: 3 pairs that differ only in punctuation and accents or case sort differently). Other scripts and language-specific rules (such as Spanish `ch` or German `ß`) sort by code point.
 
 - **`-U` and `-f`:** GNU lists `.` and `..` at the position where `readdir` returns them. Rust's `read_dir` hides that position, so eka prints them first. The comparison tests leave `-Sf` out for this reason.
-- Not implemented yet: `-D`, `-Z`.
+- Not implemented yet: `-D` (and `--dired`).
 - **Quoting outside UTF-8:** in the `C` and `POSIX` locales (also when no locale is set) eka, like GNU, treats every byte above ASCII as unprintable: `-b`, `-Q` and the shell-escape styles write it in octal (`"caf\303\251"`), `-q` shows one `?` per byte, and it takes no column. In another locale whose character set is not UTF-8 (such as `en_US.ISO-8859-1`) GNU decides by the character set; eka treats the name as UTF-8 there. A locale that is set but not installed acts as `C`, in the character classes and in the sort order, as it does in libc.
 - With `--quoting-style=shell`, a name whose only special character is a control character is quoted by eka and left bare by GNU.
 - Bidirectional overrides (such as U+202E) are always treated as unprintable. GNU decides by locale, and in a UTF-8 locale it prints them as they are.
@@ -245,6 +256,8 @@ Eka is faster than the others on large flat listings and ties GNU ls on recursio
 - **Month names:** with the default `locale` time style, GNU takes the month names from the `LC_TIME` data of the C library (`März`, `déc.`, `3月`) and the date layout from its translations. Eka always prints the English abbreviations of the `C` locale, which is what GNU prints in `C` and `en_*`. The `iso`, `long-iso` and `full-iso` styles do not depend on the locale.
 - `total` counts 1 KiB blocks, as GNU does; the BSD/macOS `ls` counts 512-byte blocks.
 - **Attribute markers:** on macOS `-l` prints `@` after the mode of a file with extended attributes, like the system `ls`; the `+` for an ACL is not printed, because reading ACLs needs unsafe code. On Linux it prints `+` (POSIX ACL) and `.` (SELinux context), like GNU `ls`. The marker column is added only when some file in the listing has a marker, and the other files are padded.
+
+Coming from `ls`? See the [migration guide](docs/migrating-from-ls.md).
 
 ## Project Structure
 
@@ -257,6 +270,7 @@ eka/
 ├── docs/
 │   ├── ROADMAP.md
 │   ├── eka-architecture.md
+│   ├── migrating-from-ls.md
 │   └── eka.1             # man page
 └── src/
     ├── main.rs           # Entry point, argument classification, exit status
@@ -264,6 +278,8 @@ eka/
     ├── directory.rs      # Directory reading, filtering, sorting, recursion
     ├── formatter.rs      # Short and long output, sizes, dates, totals, owner names
     ├── layout.rs         # Column layout arithmetic (-C, -x, -m)
+    ├── collate.rs        # Name order outside the C locale
+    ├── attrs.rs          # @ + . markers of -l and the -Z context
     ├── locale.rs         # Which locale the environment selects (not installed: C)
     ├── glob.rs           # Shell pattern matcher for -I and --hide
     ├── quoting.rs        # Name quoting and escaping (-b -Q -q --quoting-style)

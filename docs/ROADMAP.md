@@ -104,9 +104,11 @@ In order of value:
 ## Phase 5: distribution and documentation
 
 - [x] Publish on crates.io (as `eka-ls`).
-- [ ] Static musl build, `.deb` and `.rpm` packages, an AUR `PKGBUILD`.
-- [ ] Refresh `docs/eka-architecture.md` (modules `collate`, `attrs`, the
-      option resolution in `cli`) and add a migration guide (`alias ls=eka`).
+- [x] Static musl build, `.deb` and `.rpm` packages, an AUR `PKGBUILD`
+      template. Done in 0.5.35. The AUR repository itself is pushed by hand
+      after each release (`scripts/update-pkgbuild.sh`).
+- [x] Refresh `docs/eka-architecture.md` and add a migration guide
+      (`docs/migrating-from-ls.md`). Done in 0.5.35.
 
 ## Criteria for 1.0.0
 

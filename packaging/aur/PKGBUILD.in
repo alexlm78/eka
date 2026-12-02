@@ -1,0 +1,47 @@
+# Maintainer: alexlm78 <alexlm78@users.noreply.github.com>
+#
+# Template of the AUR package. scripts/update-pkgbuild.sh fills @VERSION@ and
+# @SHA256@ (the checksum of the crate on crates.io) and writes PKGBUILD, which
+# is then pushed to the AUR repository of eka-ls.
+pkgname=eka-ls
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Modern replacement for ls with GNU-compatible output (installs the eka command)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/alexlm78/eka'
+license=('MIT')
+depends=('gcc-libs')
+makedepends=('cargo')
+source=("$pkgname-$pkgver.tar.gz::https://static.crates.io/crates/$pkgname/$pkgname-$pkgver.crate")
+sha256sums=('@SHA256@')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  # the tests that compare with GNU ls skip themselves when it is not GNU
+  cargo test --frozen --bin eka
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 target/release/eka "$pkgdir/usr/bin/eka"
+  install -Dm644 docs/eka.1 "$pkgdir/usr/share/man/man1/eka.1"
+  install -Dm644 completions/eka.bash "$pkgdir/usr/share/bash-completion/completions/eka"
+  install -Dm644 completions/_eka "$pkgdir/usr/share/zsh/site-functions/_eka"
+  install -Dm644 completions/eka.fish "$pkgdir/usr/share/fish/vendor_completions.d/eka.fish"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

@@ -67,6 +67,9 @@ jobs:
         include:
           - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, smoke: true }
           - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, smoke: true }
+          # static builds, and the source of the .deb and .rpm packages
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-musl, smoke: true, musl: true }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-musl, smoke: true, musl: true }
           - { os: macos-latest, target: aarch64-apple-darwin, smoke: true }
           - { os: macos-latest, target: x86_64-apple-darwin, smoke: false }
     steps:
@@ -77,6 +80,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+      - name: Install the musl toolchain
+        if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
       - name: Smoke test
@@ -89,6 +95,16 @@ jobs:
         run: |
           scripts/package.sh "${{ needs.verify.outputs.version }}" "${{ matrix.target }}" \
             "target/${{ matrix.target }}/release/eka" dist
+      - name: Build the .deb and .rpm packages
+        if: matrix.musl
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          cargo install cargo-deb cargo-generate-rpm --locked
+          cargo deb --no-build --no-strip --target "$TARGET" --output dist/
+          cargo generate-rpm --target "$TARGET" --output dist/
+          (cd dist && for f in *.deb *.rpm; do sha256sum "$f" > "$f.sha256"; done)
+          ls -l dist
       - uses: actions/upload-artifact@v4
         with:
           name: eka-${{ matrix.target }}
@@ -114,11 +130,14 @@ jobs:
         working-directory: dist
         run: |
           cat ./*.sha256 | sort -k 2 > SHA256SUMS
-          rm ./*.tar.gz.sha256
+          rm ./*.sha256
           sha256sum --check SHA256SUMS
       - uses: actions/attest-build-provenance@v2
         with:
-          subject-path: dist/*.tar.gz
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}

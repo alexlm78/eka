@@ -1,200 +1,164 @@
-# EKA - Architecture Plan
+# Eka: architecture
 
-## 1. Project Vision
+Eka is a drop-in replacement for GNU `ls`. One rule decides most questions:
+**when in doubt, do what GNU `ls` does.** The code is a single binary crate
+(`eka-ls` on crates.io, the command is `eka`) with `#![forbid(unsafe_code)]`,
+which shapes a few of the designs below.
 
-**Eka** is a modern replacement for the `ls` command written in Rust, designed to display files and directories in a more user-friendly format with distinctive colors.
-
-## 2. Functional Requirements
-
-### 2.1 Supported Flags
-
-| Flag | Description |
-|------|-------------|
-| `-l`, `--long` | Long format with columns (permissions, size, date, name) |
-| `-d`, `--directories` | List directories only |
-| `-a`, `--all` | Show hidden files (starting with `.`) |
-| `-h`, `--human-readable` | Display sizes in human-readable format (KB, MB, GB) |
-| `<path>` | Directory to list (default: current directory) |
-
-### 2.2 Output Formats
-
-#### Short Format (default)
-- Displays file/directory names in a vertical list
-- Color-coded by file type
-- Sorted alphabetically
-
-#### Long Format (`-l`)
-```
--rw-r--r--  1 alex  staff   1.2K Feb 28 10:30 README.md
-drwxr-xr-x  2 alex  staff   4.0K Feb 28 09:15 src/
--rwxr-xr-x  1 alex  staff   2.4M Feb 28 10:00 script.sh
-```
-Columns: permissions | links | user | group | size | date | name
-
-### 2.3 Color System
-
-Customized distinctive colors for each type:
-
-| Type | Color | Description |
-|------|-------|-------------|
-| Directory | Cyan (#06B6D4) | Directories |
-| Executable | Bright Green (#22C55E) | Executable files |
-| Regular File | White (#F8FAFC) | Text files, etc. |
-| Hidden File | Dark Gray (#64748B) | Files starting with `.` |
-| Symlink | Yellow (#EAB308) | Symbolic links |
-| Image File | Magenta (#D946EF) | jpg, png, gif, etc. |
-| Video File | Red (#EF4444) | mp4, mov, avi, etc. |
-| Audio File | Orange (#F97316) | mp3, wav, flac, etc. |
-| Compressed File | Purple (#A855F7) | zip, tar, gz, etc. |
-
-## 3. Project Structure
+## Layout of the source
 
 ```
-eka/
-├── Cargo.toml
-├── src/
-│   ├── main.rs           # Entry point
-│   ├── cli.rs            # CLI argument definitions
-│   ├── directory.rs      # Directory reading and processing
-│   ├── formatter.rs      # Output formatters (short and long)
-│   ├── colors.rs         # ANSI color system
-│   └── types.rs          # Data types and structures
+src/
+├── main.rs        entry point, classification of the operands, exit status
+├── cli.rs         option parsing and the meaning of the options
+├── types.rs       FileEntry: what is known about one file
+├── directory.rs   reading, filtering, sorting and recursion
+├── collate.rs     name order in the locales other than C
+├── locale.rs      which locale the environment really selects
+├── glob.rs        shell patterns for -I and --hide
+├── quoting.rs     quoting and escaping of names
+├── attrs.rs       the @ + . markers of -l, and the -Z context
+├── layout.rs      column arithmetic for -C, -x and -m
+├── formatter.rs   short and long output, sizes, dates, totals
+├── colors.rs      palette, LS_COLORS and LSCOLORS, the color decision
+└── hyperlink.rs   OSC 8 links (--hyperlink)
 ```
 
-## 4. Dependencies
-
-### Cargo.toml
-
-```toml
-[package]
-name = "eka"
-version = "0.1.0"
-edition = "2024"
-
-[dependencies]
-clap = { version = "4.5", features = ["derive"] }
-chrono = "0.4"           # For date formatting
-```
-
-**Note:** We will use direct ANSI codes for colors (no external dependency) to keep the binary small.
-
-## 5. Component Design
-
-### 5.1 CLI (cli.rs)
-
-```rust
-// Main argument structure
-struct Args {
-    long: bool,           // -l
-    directories: bool,   // -d
-    all: bool,           // -a
-    human_readable: bool, // -h
-    paths: Vec<String>,  // Paths to list
-}
-```
-
-### 5.2 Types (types.rs)
-
-```rust
-// File information
-struct FileEntry {
-    name: String,
-    path: PathBuf,
-    file_type: FileType,
-    size: u64,
-    permissions: String,
-    modified: SystemTime,
-    is_hidden: bool,
-}
-
-// File types
-enum FileType {
-    Directory,
-    Executable,
-    Symlink,
-    Image,
-    Video,
-    Audio,
-    Compressed,
-    Regular,
-}
-```
-
-### 5.3 Directory (directory.rs)
-
-- `read_directory(path: &str) -> Vec<FileEntry>`
-- Filters entries according to flags
-- Classifies files by type
-- Sorts alphabetically
-
-### 5.4 Colors (colors.rs)
-
-```rust
-// ANSI color codes
-const COLORS: &[(FileType, &str)] = [
-    (Directory, "\x1b[36m"),    // Cyan
-    (Executable, "\x1b[32m"),  // Green
-    // ...
-];
-
-fn get_color(file_type: FileType) -> &str
-fn print_with_color(text: &str, file_type: FileType)
-```
-
-### 5.5 Formatter (formatter.rs)
-
-- `format_short(entries: &[FileEntry])` - Simple vertical list
-- `format_long(entries: &[FileEntry], human_readable: bool)` - Column format
-
-## 6. Execution Flow
+## Execution flow
 
 ```mermaid
 flowchart TD
-    A[main.rs] --> B[Parse CLI args]
-    B --> C{Specified paths?}
-    C -->|No| D[Use current directory]
-    C -->|Yes| E[Use specified paths]
-    D --> F[For each path]
-    E --> F
-    F --> G[Read directory]
-    G --> H[Filter entries]
-    H --> I{Apply format}
-    I -->|Short| J[format_short]
-    I -->|Long| K[format_long]
-    J --> L[Print with colors]
-    K --> L
-    L --> M[End]
+    A[main] --> B[cli: parse and resolve options]
+    B --> C[classify the operands]
+    C -->|files, and everything under -d| F[entries listed as themselves]
+    C -->|directories| D[directory: read, filter, sort]
+    D -->|-R| R[iterative walk with cycle detection]
+    R --> D
+    F --> O[formatter]
+    D --> O
+    O -->|-l -o -g -n| L[long rows]
+    O -->|-1 -C -x -m| S[short cells + layout]
+    L --> W[BufWriter on stdout]
+    S --> W
 ```
 
-## 7. Usage Examples
+`main` lists the operands that are not directories first (sorted like any
+other entries), then each directory, with a `name:` heading when more than one
+thing is listed. A directory operand also counts in the width of the size and
+inode columns of the files listed beside it, as in GNU.
 
-```bash
-# List current directory (short format with colors)
-eka
+## Components
 
-# List with long format
-eka -l
+### Option resolution (`cli.rs`)
 
-# List only directories
-eka -d
+clap parses the line, then `resolve` applies the GNU rule that **the last
+option wins** when options compete. It looks at the position of every
+occurrence (`indices_of`) in a group, and the one given last decides:
 
-# List including hidden files
-eka -a
+- the layout (`-1 -C -x -m -l`, `--format`, `--zero`),
+- the sort key (`-S -t -v -X -U --sort`),
+- the time field (`-u -c --time`),
+- the long-format columns (`-o -g -n -G`), and
+- dereferencing (`-H -L -P`).
 
-# Long format with human-readable sizes
-eka -lh
+Environment variables are fallbacks that the command line overrides:
+`QUOTING_STYLE`, `TIME_STYLE`, `COLUMNS`, `TABSIZE`, `LS_COLORS`, `LSCOLORS`,
+`CLICOLOR`, `CLICOLOR_FORCE` and `NO_COLOR`. A command-line error prints the
+GNU message and exits with status 2.
 
-# List specific directory
-eka /usr/local/bin
+### Entries (`types.rs`)
 
-# Multiple paths
-eka src/ tests/
-```
+`FileEntry` is built from `lstat`, or from `stat` under `-L`. The name is an
+`OsString`: names are bytes and are never assumed to be UTF-8. When `-L`
+cannot follow a link, the entry is `unreadable`: it is listed with `?` where
+its data would go, and the exit status becomes 1.
 
-## 8. Implementation Considerations
+### Directories (`directory.rs`)
 
-1. **Sorting**: Directories first, then files (like `ls`)
-2. **Hidden files**: Only display with `-a` flag
-3. **Errors**: Display error message if directory doesn't exist or is inaccessible
-4. **Permission symbols**: Use notation similar to `ls` (rwx, rw-, etc.)
-5. **Compatibility**: Support both relative and absolute paths
+- Names are filtered (`-a -A -B -I --hide`) **before** any system call.
+- `needs_metadata` decides whether the output needs more than name, type and
+  inode. When it does not (a plain `eka` on a pipe), the directory read is
+  enough and nothing is stat'ed.
+- When it does, the `stat` of every entry runs on up to 8 threads for a
+  directory of 512 entries or more (`std::thread::scope`). The results come
+  back in order, so the output and the order of the error messages do not
+  change.
+- `-R` is iterative. A directory that is an ancestor of itself (a link loop)
+  is reported and skipped, as in GNU.
+- Sorting is stable, ties fall back to the name, and the reverse flag is
+  applied last. `--group-directories-first` is a stable partition.
+
+### Collation and locale (`collate.rs`, `locale.rs`)
+
+`locale.rs` mimics `setlocale(LC_ALL, "")`: `LC_ALL`, then the variable of the
+category, then `LANG`. A locale that is not installed acts as `C`.
+
+In `C` and `POSIX` names compare bytewise. Otherwise `collate.rs`
+approximates `strcoll` with two models, because the C libraries differ: macOS
+(punctuation before digits before letters) and glibc (punctuation ignored at
+first). Eka cannot call `strcoll` without `unsafe`, so the approximation is
+checked against GNU with random names; the README lists what still differs.
+`-v` and `--sort=version` use the algorithm of gnulib's `filevercmp`, which
+does not depend on the locale.
+
+### Quoting (`quoting.rs`)
+
+File names are attacker-controlled bytes. No style lets a control character,
+a bidi override or a byte that is not UTF-8 reach a terminal when it escapes
+or hides them. `Quoter` implements the GNU styles (`literal`, `shell`,
+`shell-always`, `shell-escape`, `shell-escape-always`, `c`, `escape`,
+`locale`, `clocale`); the default on a terminal is `shell-escape`. It also
+knows:
+
+- the **alignment space**: in the column and long layouts, names that need no
+  quotes are padded to line up with quoted ones, and
+- the indicator characters that must be escaped with `--file-type`, `-F`
+  and `-p`.
+
+Property tests in the module check that every style reads back as the name.
+
+### Formatter and layout (`formatter.rs`, `layout.rs`)
+
+The formatter turns entries into bytes. The only lookups it makes are those
+of a column: the owner and group names (cached for the run), the `@ + .`
+marker and the `-Z` context (`attrs.rs`, both read with `xattr`).
+
+Short output is one cell per entry (inode, size, context, name, indicator).
+`layout.rs` holds the pure arithmetic that picks the number of columns, so it
+is unit-tested without a terminal. The width is `-w`, then `COLUMNS`, then the
+terminal, then 80. A name is measured in display columns (`unicode-width`:
+wide and combining characters count as the terminal shows them).
+
+Dates use `chrono` for the local time zone only. The styles (`locale`, `iso`,
+`long-iso`, `full-iso`, `+FORMAT`) follow GNU, including the six-month window.
+
+### Colors (`colors.rs`, `hyperlink.rs`)
+
+Color is on for a terminal; `--color`, `NO_COLOR` and the BSD `CLICOLOR`
+variables decide. Without `LS_COLORS` or `LSCOLORS` eka uses **its own
+palette**, on purpose; with them it follows them. `--hyperlink` wraps each
+name in an OSC 8 link to `file://HOST/PATH`.
+
+## Tests
+
+| Suite | What it checks |
+|-------|----------------|
+| unit tests in `src/` | layout arithmetic, quoting, collation, option semantics |
+| `tests/behavior.rs` | the binary on a fixture tree, without a reference `ls` |
+| `tests/compat_ls.rs` | byte-for-byte output against the system GNU `ls` |
+| `tests/differential.rs` | random trees and random option sets against GNU `ls`; runs only with `EKA_DIFF_CASES`, and nightly in CI |
+| `tests/completions.rs` | the checked-in shell completions are up to date |
+
+The reference is `$EKA_TEST_LS`, or `/bin/ls`, and must be GNU (`gls` on macOS
+with Homebrew, `gnuls` on Ubuntu 26.04 where `/bin/ls` is uutils). The tests
+that need it skip themselves otherwise.
+
+## Releases
+
+A `vX.Y.Z` tag runs `.github/workflows/release.yml`. It checks the tag against
+`Cargo.toml` and the changelog, runs the tests, builds archives for macOS and
+Linux (glibc and static musl, x86-64 and ARM64) and the `.deb` and `.rpm`
+packages from the musl binaries, attests the build provenance, creates the
+GitHub release, publishes the crate and updates the Homebrew tap. The AUR
+package is filled from `packaging/aur/PKGBUILD.in` with
+`scripts/update-pkgbuild.sh` once the crate is on crates.io, and pushed by hand.

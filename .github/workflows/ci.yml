@@ -37,6 +37,33 @@ jobs:
       - name: Release build
         run: cargo build --release --locked
 
+  packages:
+    name: static build and packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the static binary
+        run: |
+          sudo apt-get update && sudo apt-get install -y musl-tools
+          cargo build --release --locked --target x86_64-unknown-linux-musl
+          bin=target/x86_64-unknown-linux-musl/release/eka
+          "$bin" --version
+          ! ldd "$bin"
+      - name: Build the .deb and .rpm
+        run: |
+          cargo install cargo-deb cargo-generate-rpm --locked
+          cargo deb --no-build --no-strip --target x86_64-unknown-linux-musl --output dist/
+          cargo generate-rpm --target x86_64-unknown-linux-musl --output dist/
+          dpkg-deb --contents dist/*.deb
+          dpkg-deb --info dist/*.deb
+          sudo dpkg -i dist/*.deb
+          eka --version
+          man -w eka
+
   msrv:
     name: minimum Rust version
     runs-on: ubuntu-latest

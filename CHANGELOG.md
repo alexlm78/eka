@@ -5,6 +5,25 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.35] - 2026-12-02
+
+### Added
+
+- Releases now carry static builds (`x86_64-unknown-linux-musl` and
+  `aarch64-unknown-linux-musl`) and `.deb` and `.rpm` packages made from them
+  (`cargo-deb` and `cargo-generate-rpm`, configured in `Cargo.toml`). They
+  install the `eka` command, the man page and the bash, zsh and fish
+  completions, and are listed in `SHA256SUMS` and in the build attestation.
+  CI builds the static binary and the packages on every push.
+- An AUR package template (`packaging/aur/PKGBUILD.in`) and
+  `scripts/update-pkgbuild.sh`, which fills it from the crate on crates.io.
+- `docs/migrating-from-ls.md`, a guide for replacing `ls` with an alias.
+
+### Changed
+
+- `docs/eka-architecture.md` is rewritten for the code as it is: modules,
+  option resolution, collation and locale, quoting, tests and releases.
+
 ## [0.5.33] - 2026-12-01
 
 ### Changed

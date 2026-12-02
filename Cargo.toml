@@ -1,6 +1,6 @@
 [package]
 name = "eka-ls"
-version = "0.5.33"
+version = "0.5.35"
 edition = "2024"
 rust-version = "1.88"
 description = "A modern replacement for ls with GNU-compatible output (installs the eka command)"
@@ -29,6 +29,41 @@ path = "src/main.rs"
 
 [package.metadata.man]
 sections = ["user-utils"]
+
+# .deb, built by cargo-deb from the static musl binary (see release.yml)
+[package.metadata.deb]
+name = "eka-ls"
+maintainer = "alexlm78 <alexlm78@users.noreply.github.com>"
+section = "utils"
+priority = "optional"
+depends = "$auto"
+extended-description = """\
+Eka lists files like GNU ls, with the same options and output, and adds \
+color by default on a terminal. The command is `eka`."""
+assets = [
+    ["target/release/eka", "usr/bin/", "755"],
+    ["docs/eka.1", "usr/share/man/man1/eka.1", "644"],
+    ["completions/eka.bash", "usr/share/bash-completion/completions/eka", "644"],
+    ["completions/_eka", "usr/share/zsh/vendor-completions/_eka", "644"],
+    ["completions/eka.fish", "usr/share/fish/vendor_completions.d/eka.fish", "644"],
+    ["README.md", "usr/share/doc/eka-ls/README.md", "644"],
+    ["CHANGELOG.md", "usr/share/doc/eka-ls/changelog", "644"],
+    ["LICENSE", "usr/share/doc/eka-ls/copyright", "644"],
+]
+
+# .rpm, built by cargo-generate-rpm from the same binary
+[package.metadata.generate-rpm]
+name = "eka-ls"
+assets = [
+    { source = "target/release/eka", dest = "/usr/bin/eka", mode = "0755" },
+    { source = "docs/eka.1", dest = "/usr/share/man/man1/eka.1", mode = "0644", doc = true },
+    { source = "completions/eka.bash", dest = "/usr/share/bash-completion/completions/eka", mode = "0644" },
+    { source = "completions/_eka", dest = "/usr/share/zsh/site-functions/_eka", mode = "0644" },
+    { source = "completions/eka.fish", dest = "/usr/share/fish/vendor_completions.d/eka.fish", mode = "0644" },
+    { source = "README.md", dest = "/usr/share/doc/eka-ls/README.md", mode = "0644", doc = true },
+    { source = "CHANGELOG.md", dest = "/usr/share/doc/eka-ls/CHANGELOG.md", mode = "0644", doc = true },
+    { source = "LICENSE", dest = "/usr/share/licenses/eka-ls/LICENSE", mode = "0644", doc = true },
+]
 
 [profile.release]
 lto = "fat"
