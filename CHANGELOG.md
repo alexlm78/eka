@@ -5,6 +5,14 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.39] - 2026-12-02
+
+### Changed
+
+- The README lists the known differences from GNU `ls` in three groups:
+  intentional ones, limits of the language (no `unsafe` code), and rare cases
+  that are not planned. The status line no longer says 0.3.0.
+
 ## [0.5.37] - 2026-12-02
 
 ### Added

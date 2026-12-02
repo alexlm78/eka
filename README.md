@@ -2,7 +2,7 @@
 
 Eka is a drop-in replacement for the GNU/POSIX `ls` command, written in Rust. It aims to match `ls` in flags and output while improving memory use, speed and safety, and it adds color by default on terminals.
 
-> **Status:** v0.3.0, the first public release. It is not 1.0 yet: names sort by an approximation of GNU `ls` collation (see [Known differences](#known-differences-from-gnu-ls)), and a few GNU options are missing. See [Known differences](#known-differences-from-gnu-ls) and the [CHANGELOG](CHANGELOG.md).
+> **Status:** before 1.0. The options and the output follow GNU `ls`; what differs is listed, in three groups, under [Known differences](#known-differences-from-gnu-ls). Names outside the `C` locale sort by an approximation of GNU collation. See the [CHANGELOG](CHANGELOG.md).
 
 ## Features
 
@@ -243,18 +243,36 @@ Eka is faster than the others on large flat listings and ties GNU ls on recursio
 
 ## Known differences from GNU `ls`
 
-- **Newlines in names:** with `--quoting-style=literal` or `shell` (and `-N`), eka prints a newline inside a name as `?`. GNU coreutils 9.4 prints it raw; newer versions print `?`. The escaping styles (`-b`, `-Q`, `shell-escape`, `c`, `escape`) are identical.
-- **Column fit:** eka lets the columns fill the width exactly (`total <= width`), as recent coreutils do. Older ones, such as Ubuntu's 9.4, need `total < width`, so at exact-fit widths they use one column fewer. They also count at least 3 cells for the last column, so a row of very short or zero-width names (a lone byte above ASCII in the `C` locale) may split earlier than in eka.
-- **Sort order:** in the `C` locale names compare bytewise, like GNU `ls`. In other locales eka approximates the GNU order: case and accents are ignored first, then accents and case (lowercase first) break ties. It matches GNU `ls` on Latin-script names, ASCII punctuation, digits and accented Latin-1 letters (checked against 300 random names). On Linux the order follows glibc (checked against 900 names with random symbols: 3 pairs that differ only in punctuation and accents or case sort differently). Other scripts and language-specific rules (such as Spanish `ch` or German `ß`) sort by code point.
+Every difference is listed here, in one of three groups. A difference that is not listed is a bug: please [report it](https://github.com/alexlm78/eka/issues).
 
-- **`-U` and `-f`:** GNU lists `.` and `..` at the position where `readdir` returns them. Rust's `read_dir` hides that position, so eka prints them first. The comparison tests leave `-Sf` out for this reason.
-- Not implemented yet: `-D` (and `--dired`).
-- **Quoting outside UTF-8:** in the `C` and `POSIX` locales (also when no locale is set) eka, like GNU, treats every byte above ASCII as unprintable: `-b`, `-Q` and the shell-escape styles write it in octal (`"caf\303\251"`), `-q` shows one `?` per byte, and it takes no column. In another locale whose character set is not UTF-8 (such as `en_US.ISO-8859-1`) GNU decides by the character set; eka treats the name as UTF-8 there. A locale that is set but not installed acts as `C`, in the character classes and in the sort order, as it does in libc.
-- Bidirectional overrides (such as U+202E) are always treated as unprintable. GNU decides by locale, and in a UTF-8 locale it prints them as they are.
-- **Raw tabs and `-w 0`:** a tab in a name takes the columns of a tab stop in GNU `ls` and is measured differently in the column layouts, and a newline that `--zero` prints as it is has a width there that `--sort=width` does not reproduce. With `-w 0` and a column or comma format GNU prints a newline in a name as it is, where eka prints `?` (also in the other widths and in `-1` and `-l`, as GNU does).
-- **Month names:** with the default `locale` time style, GNU takes the month names from the `LC_TIME` data of the C library (`März`, `déc.`, `3月`) and the date layout from its translations. Eka always prints the English abbreviations of the `C` locale, which is what GNU prints in `C` and `en_*`. The `iso`, `long-iso` and `full-iso` styles do not depend on the locale.
-- `total` counts 1 KiB blocks, as GNU does; the BSD/macOS `ls` counts 512-byte blocks.
+### Intentional
+
+Eka does this on purpose and will keep doing it.
+
+- **Newlines in names:** with `--quoting-style=literal` or `shell` (and `-N`), eka prints a newline inside a name as `?`. GNU coreutils 9.4 prints it raw; newer versions print `?`, and eka follows the newer ones. The escaping styles (`-b`, `-Q`, `shell-escape`, `c`, `escape`) are identical.
+- **Column fit:** eka lets the columns fill the width exactly (`total <= width`), as recent coreutils do. Older ones, such as Ubuntu's 9.4, need `total < width`, so at exact-fit widths they use one column fewer. They also count at least 3 cells for the last column, so a row of very short or zero-width names (a lone byte above ASCII in the `C` locale) may split earlier than in eka.
+- **Bidirectional overrides** (such as U+202E) are always treated as unprintable. GNU decides by locale, and in a UTF-8 locale it prints them as they are. Printing them raw lets a file name reorder the text around it.
+- **Colors:** without `LS_COLORS` or `LSCOLORS`, eka uses its own palette (see [Color](#color)). With them it follows them.
+- **`--dired` and `-D`** are not implemented: they exist only for Emacs.
+- **`total`** counts 1 KiB blocks, as GNU does; the BSD/macOS `ls` counts 512-byte blocks.
+
+### Limits of the language
+
+Eka forbids `unsafe` code, so it cannot call the C library for these. They are approximated, or not done, and are checked against GNU in the tests.
+
+- **Sort order:** in the `C` locale names compare bytewise, like GNU `ls`. In other locales eka approximates the GNU order: case and accents are ignored first, then accents and case (lowercase first) break ties. It matches GNU `ls` on Latin-script names, ASCII punctuation, digits and accented Latin-1 letters (checked against 300 random names). On Linux the order follows glibc (checked against 900 names with random symbols: 3 pairs that differ only in punctuation and accents or case sort differently). Other scripts and language-specific rules (such as Spanish `ch` or German `ß`) sort by code point. With `--sort=width` in `en_US.UTF-8`, names of equal width may tie in another order.
+- **Month names:** with the default `locale` time style, GNU takes the month names from the `LC_TIME` data of the C library (`März`, `déc.`, `3月`) and the date layout from its translations. Eka always prints the English abbreviations of the `C` locale, which is what GNU prints in `C` and `en_*`. The `iso`, `long-iso` and `full-iso` styles and `+FORMAT` do not depend on the locale.
 - **Attribute markers:** on macOS `-l` prints `@` after the mode of a file with extended attributes, like the system `ls`; the `+` for an ACL is not printed, because reading ACLs needs unsafe code. On Linux it prints `+` (POSIX ACL) and `.` (SELinux context), like GNU `ls`. The marker column is added only when some file in the listing has a marker, and the other files are padded.
+- **`-Z`:** on Linux it reads the SELinux context from the extended attribute `security.selinux`; on macOS, and for a file without a context, it prints `?`, as GNU does without SELinux. The alignment of real contexts follows GNU but has not been compared on an SELinux system.
+- **`-U` and `-f`:** GNU lists `.` and `..` at the position where `readdir` returns them. Rust's `read_dir` hides that position, so eka prints them first. The comparison tests leave `-Sf` out for this reason.
+
+### Rare cases, not planned
+
+They need an unusual locale or an unusual name, and fixing them would cost more than they are worth.
+
+- **Quoting outside UTF-8:** in the `C` and `POSIX` locales (also when no locale is set) eka, like GNU, treats every byte above ASCII as unprintable: `-b`, `-Q` and the shell-escape styles write it in octal (`"caf\303\251"`), `-q` shows one `?` per byte, and it takes no column. In another locale whose character set is not UTF-8 (such as `en_US.ISO-8859-1`) GNU decides by the character set; eka treats the name as UTF-8 there. A locale that is set but not installed acts as `C`, in the character classes and in the sort order, as it does in libc.
+- **Raw tabs and `-w 0`:** a tab in a name takes the columns of a tab stop in GNU `ls` and is measured differently in the column layouts, and a newline that `--zero` prints as it is has a width there that `--sort=width` does not reproduce. With `-w 0` and a column or comma format GNU prints a newline in a name as it is, where eka prints `?` (also in the other widths and in `-1` and `-l`, as GNU does).
+- **`--time-style=+FORMAT`:** every conversion, flag and width of GNU is accepted. Two oddities of GNU are not copied: `%_s` of a time before 1970 prints garbage there, and `%5%` pads the literal.
 
 Coming from `ls`? See the [migration guide](docs/migrating-from-ls.md).
 

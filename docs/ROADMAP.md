@@ -117,7 +117,8 @@ In order of value:
 
 ## Criteria for 1.0.0
 
-- Every known difference from GNU `ls` is fixed or listed as intentional.
+- Every known difference from GNU `ls` is fixed or listed as intentional, a
+  limit of the language or a rare case (done in 0.5.39: the README groups them).
 - The nightly differential job has been clean for several weeks.
 - CI is green on macOS and Linux, and the command line is stable.
 
