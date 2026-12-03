@@ -187,23 +187,78 @@ pub fn eka(f: &Fixture, args: &[&str]) -> Output {
 /// POSIX ACL (`+`) or an SELinux context (`.`). Expected listings are written
 /// without it, so this takes it out. Tests of the markers themselves run the
 /// binary directly.
+///
+/// The marker is a column: when some row of a listing has one, eka pads the
+/// rows without one with a space. So the whole run of consecutive rows that
+/// start with a mode loses the character after the mode when any of them has
+/// a marker, and keeps it (a real space) when none has. A run ends at a
+/// heading, a `total` line or a blank line.
 pub fn strip_attribute_marker(bytes: Vec<u8>) -> Vec<u8> {
     let is_mode = |m: &[u8]| {
         m.len() == 10
             && b"-dlcbps".contains(&m[0])
             && m[1..].iter().all(|b| b"rwxsStT-".contains(b))
     };
-    // `-L` on a link it cannot follow lists `l?????????`; in a listing where
-    // other files carry a marker, eka pads that row with a space instead
-    const UNKNOWN_MODE: &[u8] = b"l?????????";
-    let mut out = Vec::with_capacity(bytes.len());
-    for (i, &b) in bytes.iter().enumerate() {
-        let after_mode = i >= 10 && bytes.get(i + 1) == Some(&b' ');
-        let marker = b"@.+".contains(&b) && after_mode && is_mode(&bytes[i - 10..i]);
-        let pad = b == b' ' && after_mode && bytes[i - 10..i] == *UNKNOWN_MODE;
-        if !(marker || pad) {
-            out.push(b);
+    // Where the mode starts in a row: first come the inode and the allocated
+    // size when `-i` and `-s` ask for them. `-L` on a link it cannot follow
+    // lists `l?????????`.
+    let mode_at = |row: &[u8]| -> Option<usize> {
+        let mut at = 0;
+        for _ in 0..3 {
+            while row.get(at) == Some(&b' ') {
+                at += 1;
+            }
+            let head = row.get(at..at + 10)?;
+            if is_mode(head) || head == b"l?????????" {
+                return (row.len() > at + 10).then_some(at);
+            }
+            // a size such as `4.0K`, an inode, or `?`
+            let token = row[at..].iter().take_while(|b| **b != b' ').count();
+            if token == 0 {
+                return None;
+            }
+            at += token;
         }
+        None
+    };
+    let is_row = |row: &[u8]| mode_at(row).is_some();
+    let has_marker = |row: &[u8]| b"@.+".contains(&row[mode_at(row).unwrap_or(0) + 10]);
+
+    // rows end at a newline or, with --zero, at a NUL
+    let mut rows: Vec<&[u8]> = Vec::new();
+    let mut from = 0;
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'\n' || b == 0 {
+            rows.push(&bytes[from..=i]);
+            from = i + 1;
+        }
+    }
+    if from < bytes.len() {
+        rows.push(&bytes[from..]);
+    }
+
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < rows.len() {
+        if !is_row(rows[i]) {
+            out.extend_from_slice(rows[i]);
+            i += 1;
+            continue;
+        }
+        let end = (i..rows.len())
+            .find(|&j| !is_row(rows[j]))
+            .unwrap_or(rows.len());
+        let marked = rows[i..end].iter().any(|r| has_marker(r));
+        for row in &rows[i..end] {
+            let at = mode_at(row).unwrap_or(0) + 10;
+            if marked && (has_marker(row) || row[at] == b' ') {
+                out.extend_from_slice(&row[..at]);
+                out.extend_from_slice(&row[at + 1..]);
+            } else {
+                out.extend_from_slice(row);
+            }
+        }
+        i = end;
     }
     out
 }

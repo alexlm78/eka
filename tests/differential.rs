@@ -86,7 +86,25 @@ const NAMES: &[&str] = &[
     "! bang",
 ];
 
-fn random_name(rng: &mut Rng) -> String {
+/// Whether this GNU ls prints a newline in a name as it is with `-N` (9.4 to
+/// 9.7 do; newer versions print `?`, which is what eka does). Eka follows the
+/// newer ones, so the trees leave the name out when the reference does not.
+fn gnu_prints_raw_newline() -> bool {
+    let f = Fixture::new();
+    f.file("a\nb", 1, day(1));
+    text(&sys_ls(&f, &["-N"]).stdout).contains("a\nb")
+}
+
+fn random_name(rng: &mut Rng, newline: bool) -> String {
+    loop {
+        let name = random_name_any(rng);
+        if newline || !name.contains('\n') {
+            return name;
+        }
+    }
+}
+
+fn random_name_any(rng: &mut Rng) -> String {
     if rng.chance(30) {
         let len = 1 + rng.below(6);
         (0..len)
@@ -98,12 +116,12 @@ fn random_name(rng: &mut Rng) -> String {
 }
 
 /// Builds a random tree and returns the names at its top level
-fn build_tree(f: &Fixture, rng: &mut Rng) -> Vec<String> {
+fn build_tree(f: &Fixture, rng: &mut Rng, newline: bool) -> Vec<String> {
     let mut top: Vec<String> = Vec::new();
     let mut dirs: Vec<String> = Vec::new();
     let count = 4 + rng.below(12);
     for _ in 0..count {
-        let name = random_name(rng);
+        let name = random_name(rng, newline);
         // macOS volumes ignore case, so `B` and `b` would be one file
         let clash = top.iter().any(|t| t.to_lowercase() == name.to_lowercase());
         if clash || name == "." || name == ".." {
@@ -137,7 +155,7 @@ fn build_tree(f: &Fixture, rng: &mut Rng) -> Vec<String> {
     // Files inside the directories
     for dir in &dirs {
         for _ in 0..rng.below(5) {
-            let name = random_name(rng);
+            let name = random_name(rng, newline);
             let path = format!("{dir}/{name}");
             if name == "." || name == ".." || std::path::Path::new(&f.path(&path)).exists() {
                 continue;
@@ -328,6 +346,7 @@ fn random_listings_match_gnu_ls() {
         return;
     }
     let seed = number("EKA_DIFF_SEED", 1);
+    let newline = !gnu_prints_raw_newline();
     let (with_zero, with_width) = (ls_accepts("--zero"), ls_accepts("--sort=width"));
     let mut failures: Vec<String> = Vec::new();
 
@@ -341,7 +360,7 @@ fn random_listings_match_gnu_ls() {
         }
         let mut rng = Rng::new(seed.wrapping_add(case.wrapping_mul(0x1000_0001)));
         let f = Fixture::new();
-        let top = build_tree(&f, &mut rng);
+        let top = build_tree(&f, &mut rng, newline);
         if top.is_empty() {
             continue;
         }

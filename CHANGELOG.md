@@ -5,6 +5,26 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.45] - 2026-12-03
+
+First run of the nightly differential job, which found these.
+
+### Fixed
+
+- With `-n`, and for an owner or group that has no name, the ids are now
+  right-aligned and the names left-aligned, as GNU does (`23   0  0` beside
+  `3 501 20`). Eka padded the numbers on the right.
+
+### Changed
+
+- The tests of the `@` marker column (`strip_attribute_marker`) take the
+  marker out of the whole run of rows of a listing, so a listing where only
+  some files have extended attributes (a GitHub runner has them on `..` and
+  not on the files) compares as it should.
+- The differential test leaves the names with a newline out when the GNU ls
+  it compares with prints them as they are (coreutils up to 9.7, such as
+  Ubuntu's); eka follows the newer ones, which print `?`.
+
 ## [0.5.43] - 2026-12-03
 
 ### Removed

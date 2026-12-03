@@ -1741,3 +1741,25 @@ fn gnu_dereference_command_line_symlink_to_dir_matches() {
     let refs: Vec<&[&str]> = cases.iter().map(Vec::as_slice).collect();
     assert_same(&f, &refs);
 }
+
+#[test]
+fn gnu_numeric_ids_are_right_aligned_and_names_left_aligned() {
+    need_gnu!();
+    let f = Fixture::new();
+    f.file("a", 1, day(1));
+    // `/` belongs to root (id 0) and the fixture to the user: different widths
+    assert_same(
+        &f,
+        &[
+            &["-ldn", "/", "."],
+            &["-ldng", "/", "."],
+            &["-ldno", "/", "."],
+            &["-ldn", "--author", "/", "."],
+            &["-ldn", "-G", "/", "."],
+            &["-ldn", "/", "/", "."],
+            &["-ld", "/", "."],
+            &["-ld", "--author", "/", "."],
+            &["-ldn", "--zero", "/", "."],
+        ],
+    );
+}

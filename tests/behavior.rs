@@ -1588,3 +1588,34 @@ fn a_locale_that_is_not_installed_acts_as_the_c_locale() {
     );
     assert_eq!(text(&out.stdout), "b\ncaf\u{e9}\n");
 }
+
+#[test]
+fn the_marker_column_is_stripped_by_runs_of_rows() {
+    let strip =
+        |text: &str| String::from_utf8(strip_attribute_marker(text.as_bytes().to_vec())).unwrap();
+    // one row with a marker: the others carry a pad space in its column
+    assert_eq!(
+        strip("drwxr-xr-x@ 3 a\n-rw-r--r--  1 b\n"),
+        "drwxr-xr-x 3 a\n-rw-r--r-- 1 b\n"
+    );
+    // no marker anywhere: the single space is real and stays
+    assert_eq!(
+        strip("-rw-r--r-- 1 a\n-rw-r--r-- 1 b\n"),
+        "-rw-r--r-- 1 a\n-rw-r--r-- 1 b\n"
+    );
+    // a heading ends the run: only the second directory has a marker
+    assert_eq!(
+        strip(".:\ntotal 0\n-rw-r--r-- 1 a\n\nd:\ntotal 0\n-rw-r--r--@ 1 b\n-rw-r--r--  1 c\n"),
+        ".:\ntotal 0\n-rw-r--r-- 1 a\n\nd:\ntotal 0\n-rw-r--r-- 1 b\n-rw-r--r-- 1 c\n"
+    );
+    // --zero ends the rows with NUL
+    assert_eq!(
+        strip("-rw-r--r--@ 1 a\0-rw-r--r--  1 b\0"),
+        "-rw-r--r-- 1 a\0-rw-r--r-- 1 b\0"
+    );
+    // a link that cannot be followed
+    assert_eq!(
+        strip("-rw-r--r--@ 1 a\nl?????????  ? b\n"),
+        "-rw-r--r-- 1 a\nl????????? ? b\n"
+    );
+}

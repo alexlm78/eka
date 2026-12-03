@@ -338,13 +338,13 @@ impl<'a> Formatter<'a> {
                 entry.permissions, marker, row.nlink
             )?;
             if !self.args.no_owner {
-                write_padded(out, &row.owner, owner_w)?;
+                write_id(out, &row.owner, owner_w, row.owner_numeric)?;
             }
             if !self.args.no_group_short && !self.args.no_group {
-                write_padded(out, &row.group, group_w)?;
+                write_id(out, &row.group, group_w, row.group_numeric)?;
             }
             if self.args.author {
-                write_padded(out, &row.owner, owner_w)?;
+                write_id(out, &row.owner, owner_w, row.owner_numeric)?;
             }
             if self.args.context {
                 let text = self.context_text(entry);
@@ -497,6 +497,8 @@ impl<'a> Formatter<'a> {
                 nlink: unknown(),
                 owner: unknown(),
                 group: unknown(),
+                owner_numeric: false,
+                group_numeric: false,
                 size: unknown(),
                 time: self.unknown_time(),
             };
@@ -505,6 +507,8 @@ impl<'a> Formatter<'a> {
             nlink: entry.nlink.to_string(),
             owner: self.user_name(entry.uid),
             group: self.group_name(entry.gid),
+            owner_numeric: self.user_is_numeric(entry.uid),
+            group_numeric: self.group_is_numeric(entry.gid),
             size,
             time: if entry.has_time(self.args.time_field()) {
                 format_time(
@@ -534,6 +538,14 @@ impl<'a> Formatter<'a> {
             || uid.to_string(),
             |u| u.name().to_string_lossy().into_owned(),
         )
+    }
+
+    fn user_is_numeric(&self, uid: u32) -> bool {
+        self.args.numeric_uid_gid || self.users.get_user_by_uid(uid).is_none()
+    }
+
+    fn group_is_numeric(&self, gid: u32) -> bool {
+        self.args.numeric_uid_gid || self.users.get_group_by_gid(gid).is_none()
     }
 
     /// Group name, or the numeric id when it has no entry
@@ -578,6 +590,16 @@ fn markers_of(entries: &[FileEntry]) -> Vec<&'static str> {
     })
 }
 
+/// An owner or group column: a name is padded on the right, a number on the
+/// left, as GNU ls does
+fn write_id(out: &mut impl Write, value: &str, width: usize, numeric: bool) -> io::Result<()> {
+    if numeric {
+        write!(out, " {value:>width$}")
+    } else {
+        write_padded(out, value, width)
+    }
+}
+
 fn write_padded(out: &mut impl Write, value: &str, width: usize) -> io::Result<()> {
     let pad = width - name_width(value.as_bytes());
     write!(out, " {value}{:pad$}", "")
@@ -587,6 +609,9 @@ struct LongRow {
     nlink: String,
     owner: String,
     group: String,
+    /// An id with no name (or `-n`): GNU right-aligns it, names go left
+    owner_numeric: bool,
+    group_numeric: bool,
     size: String,
     time: String,
 }
