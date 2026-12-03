@@ -113,7 +113,6 @@ width\:"Sort by the display width of the name, narrowest first"))' \
 '-Z[Print the security context of each file (\`?\` when it has none)]' \
 '--context[Print the security context of each file (\`?\` when it has none)]' \
 '--zero[End each line with NUL, not newline, and list one name per line]' \
-'-V[Print version]' \
 '--version[Print version]' \
 '*::paths -- Files or directories to list:_files' \
 && ret=0

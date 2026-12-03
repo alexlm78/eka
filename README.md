@@ -177,7 +177,7 @@ When several paths are given, files are listed first, then each directory under 
 | `--zero` | End each line with a NUL instead of a newline, list one name per line, print names as they are and show control characters (`-N`, `--show-control-chars`); a later format or quoting option wins |
 | `--help` | Print help |
 | `--completions=SHELL` | Print the completion script for `bash`, `zsh`, `fish`, `elvish` or `powershell` and exit |
-| `-V`, `--version` | Print the version |
+| `--version` | Print the version |
 
 Names are sorted bytewise in the `C` locale (`LC_ALL=C`). In any other locale (`LC_ALL`, `LC_COLLATE` or `LANG`, in that order) they sort ignoring case and accents, with punctuation before digits before letters, as GNU `ls` does in a UTF-8 locale. Ties in size and time fall back to the name, and directories are not grouped first unless `--group-directories-first` is given. When options compete for the same setting the last one wins, as in GNU `ls` (`-S -t` sorts by time, `-t -S` by size; `-F -p` appends only `/`). This holds for the sort options, the format options (`-1 -C -x -m -l --format`, except that `-1` does not undo `-l`), `-F -p --file-type --indicator-style`, `-a -A -f`, `-L -H -P`, `-h --si --block-size`, `-c -u --time`, and the quoting options. Repeating an option is allowed.
 
@@ -185,13 +185,12 @@ Patterns for `-I` and `--hide` support `*`, `?`, `[abc]`, `[a-z]`, `[!abc]` and 
 
 ### Extensions
 
-Eka has three things that GNU `ls` does not. They are part of the interface and will stay.
+Eka has two options that GNU `ls` does not. They are part of the interface and will stay.
 
 | Option | Meaning |
 |--------|---------|
 | `-P` | Never follow symbolic links (the default; overrides `-H`, `-L` and `--dereference-command-line-symlink-to-dir`). It comes from the BSD `ls` |
 | `--completions SHELL` | Print the completion script for `bash`, `zsh`, `fish`, `elvish` or `powershell` |
-| `-V` | The same as `--version` |
 
 Long options may be shortened to any prefix that fits one option, as in GNU `ls`; a prefix that fits several is refused with the list of them.
 

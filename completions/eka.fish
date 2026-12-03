@@ -95,4 +95,4 @@ complete -c eka -s P -d 'Do not follow symbolic links (default; overrides -H and
 complete -c eka -l author -d 'Print the author of each file in the long format (the owner)'
 complete -c eka -s Z -l context -d 'Print the security context of each file (`?` when it has none)'
 complete -c eka -l zero -d 'End each line with NUL, not newline, and list one name per line'
-complete -c eka -s V -l version -d 'Print version'
+complete -c eka -l version -d 'Print version'

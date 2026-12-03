@@ -506,7 +506,7 @@ pub enum LayoutChoice {
 
 /// Command-line arguments structure for eka
 #[derive(Parser, Debug, Default)]
-#[command(name = "eka", version, about = "A modern replacement for ls", long_about = None)]
+#[command(name = "eka", version, disable_version_flag = true, about = "A modern replacement for ls", long_about = None)]
 #[command(infer_long_args = true, args_override_self = true)]
 #[command(disable_help_flag = true)]
 pub struct Args {
@@ -787,7 +787,18 @@ pub struct Args {
 
 /// Writes the completion script of `shell` for the `eka` command
 pub fn write_completions(shell: clap_complete::Shell, out: &mut dyn std::io::Write) {
-    clap_complete::generate(shell, &mut Args::command(), "eka", out);
+    clap_complete::generate(shell, &mut command(), "eka", out);
+}
+
+/// The command, with `--version` and no `-V`: GNU `ls` has no short form, and
+/// `-V` would be one more thing to keep
+fn command() -> Command {
+    Args::command().arg(
+        Arg::new("version")
+            .long("version")
+            .action(ArgAction::Version)
+            .help("Print version"),
+    )
 }
 
 /// The long options of GNU `ls`, in the order of its table. A prefix that fits
@@ -961,7 +972,7 @@ impl Args {
         I: IntoIterator<Item = T>,
         T: Into<OsString> + Clone,
     {
-        let matches = Self::command().try_get_matches_from(args)?;
+        let matches = command().try_get_matches_from(args)?;
         let mut parsed = Self::from_arg_matches(&matches)?;
         parsed.resolve(&matches);
         if parsed.is_long()

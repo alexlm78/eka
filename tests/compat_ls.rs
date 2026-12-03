@@ -1186,6 +1186,7 @@ fn gnu_command_line_errors_read_the_same() {
         &["--bogus"][..],
         &["--bogus=1"],
         &["-z"],
+        &["-V"],
         &["-lz"],
         &["-w", "abc"],
         &["-w", "-1"],

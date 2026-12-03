@@ -5,6 +5,14 @@ All notable changes to eka are documented here. The format follows
 [Semantic Versioning](https://semver.org/). Before 1.0.0, minor versions may
 change behavior.
 
+## [0.5.43] - 2026-12-03
+
+### Removed
+
+- `-V`, the short form of `--version`. GNU `ls` rejects it (`invalid option --
+  'V'`), and before 1.0.0 is the time to drop an option that only eka has.
+  `--version` stays.
+
 ## [0.5.41] - 2026-12-02
 
 Review of the command line against GNU `ls`: every option of GNU `ls` 9.x is
