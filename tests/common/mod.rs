@@ -224,11 +224,13 @@ pub fn strip_attribute_marker(bytes: Vec<u8>) -> Vec<u8> {
     let is_row = |row: &[u8]| mode_at(row).is_some();
     let has_marker = |row: &[u8]| b"@.+".contains(&row[mode_at(row).unwrap_or(0) + 10]);
 
-    // rows end at a newline or, with --zero, at a NUL
+    // rows end at a newline or, with --zero, at a NUL. With --zero a newline
+    // belongs to a file name and must not cut the row (nor end the run).
+    let zero = bytes.contains(&0);
     let mut rows: Vec<&[u8]> = Vec::new();
     let mut from = 0;
     for (i, &b) in bytes.iter().enumerate() {
-        if b == b'\n' || b == 0 {
+        if b == 0 || (b == b'\n' && !zero) {
             rows.push(&bytes[from..=i]);
             from = i + 1;
         }
